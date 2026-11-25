@@ -322,6 +322,49 @@ An item is a plain table. Every field is optional except `text`:
   `hint`         true for a message row; Enter does nothing
   `prompt`       Enter puts this text in the prompt instead of acting
   `pinned`       true ranks the row before every unpinned row
+  `preview`      function(item) called when the row is selected; may return
+                 an undo function
+
+The undo runs when another row is selected, the source changes, or the locator
+closes without Enter acting on the row. Only one is pending, so every preview
+starts from the state you had before the locator opened. Enter on a row that
+acts keeps the preview: the undo is dropped, the locator closes, and then the
+item is run or opened as usual, so `run` sees what the preview did. A row with
+`preview` and nothing to run or open just keeps it. Enter on a hint or an
+empty list, or on a row that changes the list (a `?` row, a directory in `f`),
+does not keep it. An error in `preview` or in the undo is notified, and the
+locator stays open.
+
+Example, colorschemes that show as the selection moves (`th `). Enter keeps
+the one selected, and anything else puts the old one back:
+>lua
+    sources = {
+      themes = {
+        prefix = "th",
+        title = "Colorschemes",
+        tag = "theme",
+        items = function(query, ctx, done)
+          local list = {}
+          for _, name in ipairs(vim.fn.getcompletion(query, "color")) do
+            table.insert(list, {
+              text = name,
+              passthrough = true,
+              -- The preview pane shows the file you came from, coloured.
+              path = vim.api.nvim_buf_get_name(ctx.origin_buf),
+              preview = function()
+                local before = vim.g.colors_name or "default"
+                pcall(vim.cmd.colorscheme, name)
+                return function() pcall(vim.cmd.colorscheme, before) end
+              end,
+              -- Enter runs this instead of opening the path.
+              run = function() vim.g.my_colorscheme = name end,
+            })
+          end
+          done(list)
+        end,
+      },
+    }
+<
 
 Example, a live grep that splits the query on two spaces into a pattern and a
 glob (`g foo  *.lua`):
