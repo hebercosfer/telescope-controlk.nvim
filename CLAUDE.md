@@ -17,6 +17,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/cmdline.lua`: command-line completion (`getcompletion`) and running a command line
   with its output and errors notified; shared by `:` and `lua`.
 - `lua/controlk/cutie.lua`: geometry of the cutie style, pure Lua (`picker.lua` applies it).
+- `lua/controlk/preview.lua`: the pending undo of item previews, pure Lua (`picker.lua` feeds it
+  the selection).
 - `lua/controlk/sources/*.lua`: one module per source. `sources/init.lua` is the registry.
 - `tests/`: unit tests (plenary busted). `tests/integration/run.lua`: picker harness and fixtures.
 
@@ -25,8 +27,12 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - The core is Telescope-free. Only `picker.lua` may require `telescope.*`. Keep it that way so a
   Snacks adapter stays possible.
 - A source has one contract: `items(query, ctx, done)`. Items are plain tables: `text`, `detail`,
-  `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `pinned`. A source
-  must not assume a UI.
+  `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `pinned`,
+  `preview`. A source must not assume a UI.
+- `preview(item)` runs when the row becomes the selection and may return an undo. At most one undo
+  is pending (`preview.lua`). Enter on a row that acts commits it (dropped, not called), so `run`
+  sees the previewed state; every other change of selection, a source switch and every close
+  (Esc, `<C-c>`, leaving the prompt) call it.
 - `prompt` means picking the item replaces the input with that text instead of acting (the `?`
   list, prefix suggestions). `pinned = true` means the item ranks before every unpinned item, in
   its own order (prefix suggestions).
@@ -53,8 +59,8 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 181/181; LSP+CMake 77/77;
-config 31/31; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
+Both must pass before a commit. The last recorded results: unit 191/191; LSP+CMake 77/77;
+config 40/40; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
 

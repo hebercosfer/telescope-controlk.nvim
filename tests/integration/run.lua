@@ -874,6 +874,34 @@ local function config_session()
               end, 10)
             end,
           },
+          pv = {
+            prefix = "pv",
+            title = "Preview source",
+            tag = "pv",
+            items = function(query, _, done)
+              if query == "none" then
+                return done({})
+              end
+              local rows = {}
+              for _, name in ipairs({ "red", "green", "blue" }) do
+                table.insert(rows, {
+                  text = name,
+                  passthrough = true,
+                  preview = function()
+                    local before = vim.g.controlk_pv
+                    vim.g.controlk_pv = name
+                    return function()
+                      vim.g.controlk_pv = before
+                    end
+                  end,
+                  run = function()
+                    vim.g.controlk_pv_run = vim.g.controlk_pv
+                  end,
+                })
+              end
+              done(rows)
+            end,
+          },
         },
       },
     },
@@ -905,6 +933,148 @@ local function config_session()
   rows = type_text(picker, prompt, "g")
   check("a user prefix is suggested", has_tag(rows, "g") and has_display(rows, "Echo source"))
   close(prompt)
+
+  say("== item preview")
+  local pv_origin = FIX .. "/proj/src/widget.h"
+  local function selected(p)
+    local entry = p:get_selection()
+    return entry and entry.value.text
+  end
+  local function pv_reset()
+    vim.g.controlk_pv = "orig"
+    vim.g.controlk_pv_run = nil
+  end
+  local function wait(ms)
+    vim.wait(ms, function()
+      return false
+    end, 20)
+  end
+
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  local first = selected(picker)
+  check(
+    "the selected row is previewed",
+    first ~= nil and vim.g.controlk_pv == first,
+    tostring(vim.g.controlk_pv) .. " vs " .. tostring(first)
+  )
+  actions.move_selection_next(prompt)
+  wait(100)
+  local second = selected(picker)
+  check(
+    "moving the selection previews the next row",
+    second ~= nil and second ~= first and vim.g.controlk_pv == second,
+    ("%s, %s, %s"):format(tostring(first), tostring(second), tostring(vim.g.controlk_pv))
+  )
+  close(prompt)
+  check("Esc restores", vim.g.controlk_pv == "orig", tostring(vim.g.controlk_pv))
+
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  actions.move_selection_next(prompt)
+  wait(100)
+  local moved = selected(picker)
+  actions.select_default(prompt)
+  wait(100)
+  check(
+    "Enter keeps the preview and runs after it",
+    moved ~= nil and vim.g.controlk_pv == moved and vim.g.controlk_pv_run == moved,
+    ("%s, %s, %s"):format(
+      tostring(moved),
+      tostring(vim.g.controlk_pv),
+      tostring(vim.g.controlk_pv_run)
+    )
+  )
+
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  type_text(picker, prompt, "b ")
+  local after_rows = vim.g.controlk_pv
+  -- And to a source that answers with no rows, where no row is selected at all.
+  type_text(picker, prompt, "pv ")
+  type_text(picker, prompt, "g none")
+  local after_none = vim.g.controlk_pv
+  close(prompt)
+  check(
+    "switching prefix restores",
+    after_rows == "orig" and after_none == "orig",
+    ("to a source with rows: %s, with none: %s"):format(tostring(after_rows), tostring(after_none))
+  )
+
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  type_text(picker, prompt, "pv none")
+  close(prompt)
+  check("no rows, then Esc, restores", vim.g.controlk_pv == "orig", tostring(vim.g.controlk_pv))
+
+  pv_reset()
+  local pv_win = vim.api.nvim_get_current_win()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  vim.api.nvim_set_current_win(pv_win)
+  wait(200)
+  local prompts = 0
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(b) and vim.bo[b].filetype == "TelescopePrompt" then
+      prompts = prompts + 1
+    end
+  end
+  check(
+    "leaving the prompt window restores",
+    vim.g.controlk_pv == "orig" and prompts == 0,
+    ("%s, %d prompt buffers"):format(tostring(vim.g.controlk_pv), prompts)
+  )
+
+  pv_reset()
+  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
+    vim.cmd.edit(pv_origin)
+  end
+  -- Wide enough that the layout would show a preview pane, so only `previewer = false` hides it.
+  local pv_columns = vim.o.columns
+  vim.o.columns = 200
+  require("controlk").open({ previewer = false })
+  prompt = vim.api.nvim_get_current_buf()
+  picker = state.get_current_picker(prompt)
+  wait(150)
+  type_text(picker, prompt, "pv ")
+  local hidden_row = selected(picker)
+  local hidden_ok = picker.preview_win == nil
+    and hidden_row ~= nil
+    and vim.g.controlk_pv == hidden_row
+  close(prompt)
+  vim.o.columns = pv_columns
+  check(
+    "previews work with the preview pane hidden",
+    hidden_ok and vim.g.controlk_pv == "orig",
+    ("%s, then %s"):format(tostring(hidden_row), tostring(vim.g.controlk_pv))
+  )
+
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  close(prompt)
+  local resume_ok, resume_err = pcall(require("telescope.builtin").resume)
+  wait(150)
+  prompt = vim.api.nvim_get_current_buf()
+  picker = state.get_current_picker(prompt)
+  type_text(picker, prompt, "pv ")
+  local resumed_row = selected(picker)
+  local resumed_ok = resumed_row ~= nil and vim.g.controlk_pv == resumed_row
+  close(prompt)
+  check(
+    "after resume, previews still restore on Esc",
+    resume_ok and resumed_ok and vim.g.controlk_pv == "orig",
+    ("%s, %s previewed %s, then %s"):format(
+      tostring(resume_err),
+      tostring(resumed_row),
+      tostring(resumed_ok),
+      tostring(vim.g.controlk_pv)
+    )
+  )
 
   say("== Enter with nothing to act on opens the help")
   -- Types text, presses Enter through Telescope's real action, and returns the help tag under

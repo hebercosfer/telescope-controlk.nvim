@@ -7,6 +7,12 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
+### Added
+
+- Items can preview while they are selected: `preview` is called with the item and may return
+  an undo, which runs unless Enter picks the row. A colorscheme source can show each theme as you
+  move.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

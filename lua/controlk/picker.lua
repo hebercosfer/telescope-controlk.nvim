@@ -12,6 +12,7 @@ local config = require("controlk.config")
 local cutie = require("controlk.cutie")
 local parse = require("controlk.parse")
 local prefixes = require("controlk.sources.prefixes")
+local preview = require("controlk.preview")
 local util = require("controlk.util")
 
 local M = {}
@@ -187,6 +188,28 @@ local function apply_style(opts, cfg)
   return opts, style
 end
 
+-- Feeds `live` the selected row, and has it undo what the row's preview did when the locator
+-- closes. Both hooks wrap the instance, as builtin.colorscheme does. set_selection sees every
+-- change of the selected row, so previews work with the preview pane hidden (a previewer would
+-- not be asked). close_windows runs on every close (Esc, <C-c>, leaving the prompt window), so
+-- no preview outlives the locator. Enter on a row that acts commits first, so the undo is gone
+-- by the time the windows close.
+---@param picker table the telescope picker instance
+---@param live controlk.Preview
+local function hook_previews(picker, live)
+  local set_selection = picker.set_selection
+  picker.set_selection = function(self, row)
+    set_selection(self, row)
+    local entry = self:get_selection()
+    live:select(entry and entry.value)
+  end
+  local close_windows = picker.close_windows
+  picker.close_windows = function(status)
+    close_windows(status)
+    live:clear()
+  end
+end
+
 ---@param opts table telescope picker options
 ---@param cfg table resolved controlk configuration
 function M.open(opts, cfg)
@@ -201,6 +224,9 @@ function M.open(opts, cfg)
     cache = {},
   }
 
+  -- What the selected row's `preview` did, and how to undo it.
+  local live = preview.new()
+
   local current = DEFAULT
   local function on_input(prompt)
     local id, query = parse.parse(prompt, cfg.prefix_map)
@@ -208,6 +234,7 @@ function M.open(opts, cfg)
     local result = { prompt = query }
     if id ~= current then
       current = id
+      live:clear()
       result.updated_finder = finder_for(id, ctx)
     end
     return result
@@ -219,7 +246,10 @@ function M.open(opts, cfg)
     sorter = make_sorter(opts),
     previewer = conf.grep_previewer(opts),
     on_input_filter_cb = on_input,
-    attach_mappings = function()
+    attach_mappings = function(bufnr)
+      -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
+      -- runs attach_mappings again, but copies none of the wrapped methods.
+      hook_previews(action_state.get_current_picker(bufnr), live)
       actions.select_default:replace(function(prompt_bufnr)
         local entry = action_state.get_selected_entry()
         -- Nothing to act on: an empty list, or a hint ("type at least 1 character", a Lua
@@ -250,6 +280,8 @@ function M.open(opts, cfg)
           p:set_prompt((prefix and (prefix .. " ") or "") .. entry.value.query)
           return
         end
+        -- Enter on a row that acts is final: keep what its preview did, and let `run` see it.
+        live:commit()
         actions.close(prompt_bufnr)
         util.act(entry.value)
       end)
