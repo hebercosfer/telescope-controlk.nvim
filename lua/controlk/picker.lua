@@ -205,8 +205,12 @@ local function hook_previews(picker, live)
   end
   local close_windows = picker.close_windows
   picker.close_windows = function(status)
-    close_windows(status)
+    -- Undo even when closing fails, then let the failure through.
+    local ok, err = pcall(close_windows, status)
     live:clear()
+    if not ok then
+      error(err, 0)
+    end
   end
 end
 

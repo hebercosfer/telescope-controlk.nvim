@@ -28,7 +28,11 @@ that row becomes the selection. It may return an undo function.
   rows change, and the undo is called as for any selection change.
 - Errors raised by `preview` or by an undo are caught and sent to `vim.notify` at ERROR level,
   once per call; the locator stays open.
-- A selection that lands on the same item table again (a redraw) does not preview it again.
+- A selection that lands on the same row again does not preview it again, and keeps the pending
+  undo. The same row is the same table, or a new table with equal `text`, `path`, `bufnr`, `lnum`,
+  `col` and `tag`. Dynamic sources rebuild their rows on every keystroke, and to the user an
+  identical rebuilt row is a redraw, not a new selection; comparing tables alone would undo and
+  preview the unchanged selected row on each key.
 
 The contract names no Telescope type, so a Snacks adapter can honour it too.
 
@@ -59,7 +63,7 @@ path = vim.api.nvim_buf_get_name(ctx.origin_buf),
 ## Tests and docs
 
 - Unit: the bookkeeping module (undo order, at most one pending, Enter drops it, close calls
-  it, errors notified, same item not previewed twice).
+  it, errors notified, same row not previewed twice, even rebuilt).
 - Harness: a test source whose rows set a variable in `preview` and restore it in their undo.
   Moving the selection changes it, Esc restores it, Enter keeps it and runs `run` after the
   preview, and switching prefix restores it.

@@ -50,6 +50,66 @@ describe("preview", function()
     assert.are.same({ "preview a" }, log)
   end)
 
+  it("does not preview again a rebuilt row with the same keys", function()
+    local p = preview.new()
+    local function rebuilt()
+      local r = row("a")
+      r.path, r.bufnr, r.lnum, r.col, r.tag = "/x/a.lua", 4, 3, 1, "file"
+      return r
+    end
+    local first, second = rebuilt(), rebuilt()
+    p:select(first)
+    p:select(second)
+    assert.are.same({ "preview a" }, log)
+    assert.are.equal(second, p.item)
+    p:clear()
+    assert.are.same({ "preview a", "undo a" }, log)
+  end)
+
+  it("previews a rebuilt row that differs only in lnum", function()
+    local p = preview.new()
+    local first, second = row("a"), row("a")
+    first.lnum, second.lnum = 3, 4
+    p:select(first)
+    p:select(second)
+    assert.are.same({ "preview a", "undo a", "preview a" }, log)
+  end)
+
+  it("previews a rebuilt row that differs in any one key", function()
+    local base = { text = "a", path = "/x", bufnr = 4, lnum = 3, col = 1, tag = "file" }
+    local other = { text = "b", path = "/y", bufnr = 5, lnum = 4, col = 2, tag = "buffer" }
+    for key, value in pairs(other) do
+      log = {}
+      local p = preview.new()
+      local first, second = row("a"), row("a")
+      for k, v in pairs(base) do
+        first[k], second[k] = v, v
+      end
+      second[key] = value
+      p:select(first)
+      p:select(second)
+      assert.are.same({ "preview a", "undo a", "preview " .. second.text }, log, key)
+    end
+  end)
+
+  it("undoes a preview at once when it selected another row while it ran", function()
+    local p = preview.new()
+    local outer = {
+      text = "outer",
+      preview = function()
+        table.insert(log, "preview outer")
+        p:select(row("inner"))
+        return function()
+          table.insert(log, "undo outer")
+        end
+      end,
+    }
+    p:select(outer)
+    assert.are.same({ "preview outer", "preview inner", "undo outer" }, log)
+    p:clear()
+    assert.are.same({ "preview outer", "preview inner", "undo outer", "undo inner" }, log)
+  end)
+
   it("undoes when a row without preview, or nothing, is selected", function()
     local p = preview.new()
     p:select(row("a"))

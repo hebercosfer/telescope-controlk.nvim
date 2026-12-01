@@ -7,6 +7,37 @@
 
 local M = {}
 
+-- What makes two item tables the same row to the user. Dynamic sources build new tables on every
+-- keystroke, so the selected row would otherwise be undone and previewed again with each key.
+local ROW_KEYS = { "text", "path", "bufnr", "lnum", "col", "tag" }
+
+---@param a table|nil
+---@param b table|nil
+---@return boolean
+local function same_row(a, b)
+  if a == b then
+    return true
+  end
+  if a == nil or b == nil then
+    return false
+  end
+  for _, key in ipairs(ROW_KEYS) do
+    if a[key] ~= b[key] then
+      return false
+    end
+  end
+  return true
+end
+
+--- Call an undo. An error in it is notified, not raised.
+---@param undo fun()
+local function call_undo(undo)
+  local ok, err = pcall(undo)
+  if not ok then
+    vim.notify("controlk: undo of preview failed: " .. tostring(err), vim.log.levels.ERROR)
+  end
+end
+
 ---@class controlk.Preview
 ---@field item table|nil the selected item, whether or not it has a preview
 ---@field undo fun()|nil what the current item's preview returned
@@ -19,11 +50,14 @@ function M.new()
 end
 
 --- The selection moved to `item` (nil: no row is selected). The previous preview is undone, then
---- `item.preview(item)` runs, if it has one. Selecting the item that is already selected, as a
---- redraw does, changes nothing. An error in the preview is notified, and nothing stays pending.
+--- `item.preview(item)` runs, if it has one. Selecting the row that is already selected, as a
+--- redraw does, changes nothing: that is the same table, or a new one with the same `text`,
+--- `path`, `bufnr`, `lnum`, `col` and `tag` (a source that rebuilds its rows on each keystroke),
+--- and the pending undo stays. An error in the preview is notified, and nothing stays pending.
 ---@param item table|nil
 function Preview:select(item)
-  if item == self.item then
+  if same_row(item, self.item) then
+    self.item = item
     return
   end
   self:clear()
@@ -33,7 +67,13 @@ function Preview:select(item)
     if not ok then
       vim.notify("controlk: preview failed: " .. tostring(result), vim.log.levels.ERROR)
     elseif type(result) == "function" then
-      self.undo = result
+      if self.item == item then
+        self.undo = result
+      else
+        -- The preview itself selected or cleared something else, so this row is no longer the
+        -- one shown. Keeping its undo would overwrite the pending one.
+        call_undo(result)
+      end
     end
   end
 end
@@ -45,10 +85,7 @@ function Preview:clear()
   self.undo = nil
   self.item = nil
   if undo then
-    local ok, err = pcall(undo)
-    if not ok then
-      vim.notify("controlk: undo of preview failed: " .. tostring(err), vim.log.levels.ERROR)
-    end
+    call_undo(undo)
   end
 end
 

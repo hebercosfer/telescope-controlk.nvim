@@ -335,6 +335,13 @@ empty list, or on a row that changes the list (a `?` row, a directory in `f`),
 does not keep it. An error in `preview` or in the undo is notified, and the
 locator stays open.
 
+A row is the same as the previous one when it has the same text, path, buffer,
+line, column and tag, so rebuilding rows on each keystroke does not re-run its
+preview. `items()` is called while the selected row's preview is applied, so a
+source that reads state the preview changes (for example `vim.g.colors_name`
+for a "current" label) should read it once, before any preview, such as on its
+first call, into `ctx.cache`.
+
 Example, colorschemes that show as the selection moves (`th `). Enter keeps
 the one selected, and anything else puts the old one back:
 >lua
@@ -344,17 +351,22 @@ the one selected, and anything else puts the old one back:
         title = "Colorschemes",
         tag = "theme",
         items = function(query, ctx, done)
+          local origin = vim.api.nvim_buf_get_name(ctx.origin_buf)
           local list = {}
           for _, name in ipairs(vim.fn.getcompletion(query, "color")) do
             table.insert(list, {
               text = name,
               passthrough = true,
               -- The preview pane shows the file you came from, coloured.
-              path = vim.api.nvim_buf_get_name(ctx.origin_buf),
+              path = origin ~= "" and origin or nil,
               preview = function()
                 local before = vim.g.colors_name or "default"
+                local background = vim.o.background
                 pcall(vim.cmd.colorscheme, name)
-                return function() pcall(vim.cmd.colorscheme, before) end
+                return function()
+                  pcall(vim.cmd.colorscheme, before)
+                  vim.o.background = background
+                end
               end,
               -- Enter runs this instead of opening the path.
               run = function() vim.g.my_colorscheme = name end,
