@@ -129,10 +129,10 @@ extensions = {
 
 An item is a plain table: `text`, and optionally `detail`, `tag`, `path`, `bufnr`, `lnum`, `col`,
 `run`, `passthrough` (the source already filtered its rows, so fuzzy matching keeps them all),
-`ordinal`, `hint`, `prompt`, `pinned` and `preview` (called while the row is selected; Enter on a row
-that acts keeps it, anything else undoes it). `:h controlk-custom-sources` describes each field,
-`ctx`, a live-grep example and a colorscheme example. Call `done` on the main loop: wrap it in
-`vim.schedule` inside a `vim.system` callback.
+`ordinal`, `hint`, `prompt`, `pinned` and `preview` (called while the row is selected; Enter on a
+row that acts keeps it, anything else undoes it). `:h controlk-custom-sources` describes each
+field, `ctx`, a live-grep example and a colorscheme example. Call `done` on the main loop: wrap it
+in `vim.schedule` inside a `vim.system` callback.
 
 Symbols come from your language servers' indexes, so `s`, `c` and `m` work with any server that
 supports `workspace/symbol`. Many servers index the project in the background when they start, and
