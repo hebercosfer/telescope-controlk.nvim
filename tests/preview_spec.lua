@@ -45,6 +45,15 @@ describe("preview values", function()
     assert.is_false(preview.matches("a", { name = "a" }))
   end)
 
+  it("mark_current marks a copy and leaves the source's own rows alone", function()
+    local cached = { row("a"), row("b") }
+    local items = { cached[1], cached[2] }
+    preview.mark_current(items, "b")
+    assert.are.equal("current", items[2].detail)
+    assert.is_nil(cached[2].detail)
+    assert.are.equal(cached[1], items[1])
+  end)
+
   it("mark_current marks the matching row and keeps a row's own detail", function()
     local items = { row("a"), row("b"), row("b", { detail = "mine" }) }
     preview.mark_current(items, "b")
@@ -175,6 +184,18 @@ describe("preview.new", function()
     assert.are.equal(1, #notified)
     assert.is_truthy(notified[1].msg:find("controlk: fake get failed:", 1, true))
     assert.is_false((live:saved()))
+  end)
+
+  it("a hint row, or a row of another source, counts as no selection", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:select(row("fake failed: boom", { hint = true }))
+    assert.are.same({ "get", 'set "a"', 'set "orig"' }, s.log)
+    live:select(row("a"))
+    live:select(row("b", { source = "other" }))
+    assert.are.same({ "get", 'set "a"', 'set "orig"', 'set "a"', 'set "orig"' }, s.log)
   end)
 
   it("apply sets the row value and notifies an error", function()
