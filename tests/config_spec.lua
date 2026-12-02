@@ -189,6 +189,45 @@ describe("config.resolve with user sources", function()
     assert.are.equal("buffers", cfg.prefix_map["b"])
   end)
 
+  it("keeps a user source's get, set and enable_preview", function()
+    local function get() end
+    local function set() end
+    local cfg, errors = config.resolve({
+      sources = {
+        theme = { prefix = "th", items = items, get = get, set = set, enable_preview = true },
+        plain = { prefix = "pl", items = items },
+      },
+    })
+    assert.are.same({}, errors)
+    local theme = cfg.source_map.theme
+    assert.are.equal(get, theme.get)
+    assert.are.equal(set, theme.set)
+    assert.is_true(theme.enable_preview)
+    local plain = cfg.source_map.plain
+    assert.is_nil(plain.get)
+    assert.is_nil(plain.set)
+    assert.is_false(plain.enable_preview)
+  end)
+
+  it("rejects a user source with get and no set, or a non-boolean enable_preview", function()
+    local function fn() end
+    local cases = {
+      { spec = { items = items, get = fn }, problem = "get and set go together" },
+      { spec = { items = items, set = fn }, problem = "get and set go together" },
+      { spec = { items = items, get = 1, set = fn }, problem = "get and set must be functions" },
+      {
+        spec = { items = items, get = fn, set = fn, enable_preview = "yes" },
+        problem = "enable_preview must be a boolean",
+      },
+    }
+    for _, case in ipairs(cases) do
+      local cfg, errors = config.resolve({ sources = { bad = case.spec } })
+      assert.are.equal(1, #errors)
+      assert.is_truthy(errors[1]:find("source 'bad' ignored: " .. case.problem, 1, true), errors[1])
+      assert.is_nil(cfg.source_map.bad)
+    end
+  end)
+
   it("defaults the title and the tag to the id", function()
     local cfg = config.resolve({ sources = { todo = { prefix = "td", items = items } } })
     assert.are.equal("todo", cfg.source_map.todo.title)

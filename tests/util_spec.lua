@@ -101,6 +101,34 @@ describe("util.is_absolute", function()
   end)
 end)
 
+describe("util.tag_items", function()
+  it("stamps the source id and keeps an item's own", function()
+    local items = util.tag_items({ { text = "a" }, { text = "b", source = "other" } }, "t", "mine")
+    assert.are.equal("mine", items[1].source)
+    assert.are.equal("t", items[1].tag)
+    assert.are.equal("other", items[2].source)
+  end)
+
+  it("is stamped by call_source with the source's id", function()
+    local got
+    util.call_source(
+      {
+        id = "src",
+        tag = "t",
+        items = function(_, _, done)
+          done({ { text = "a" } })
+        end,
+      },
+      "",
+      {},
+      function(items)
+        got = items
+      end
+    )
+    assert.are.equal("src", got[1].source)
+  end)
+end)
+
 describe("util.call_source", function()
   local notified
   local notify = vim.notify
@@ -126,7 +154,7 @@ describe("util.call_source", function()
     util.call_source(source, "", {}, function(items)
       got = items
     end)
-    assert.are.same({ { text = "a", tag = "g" } }, got)
+    assert.are.same({ { text = "a", tag = "g", source = "good" } }, got)
   end)
 
   it("turns an error into a hint naming the source, and notifies it", function()
