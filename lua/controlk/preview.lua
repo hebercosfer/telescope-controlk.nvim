@@ -39,12 +39,14 @@ function M.matches(value, saved)
 end
 
 --- Label the rows whose value is the saved one "current", unless a row has a detail of its own.
+--- The labelled row is a copy put in its place in `items`: a source that keeps its rows between
+--- calls must not find last time's label on them.
 ---@param items table[]
 ---@param saved any
 function M.mark_current(items, saved)
-  for _, item in ipairs(items) do
+  for i, item in ipairs(items) do
     if item.detail == nil and M.matches(M.value_of(item), saved) then
-      item.detail = "current"
+      items[i] = vim.tbl_extend("force", {}, item, { detail = "current" })
     end
   end
 end
@@ -127,7 +129,9 @@ function Live:select(item)
   if not self:previewing() then
     return
   end
-  if item == nil then
+  -- A hint (a source's error, "type at least…") or a row of another source has no value of
+  -- this source to show: as if nothing were selected.
+  if item == nil or item.hint or item.source ~= self.source.id then
     return self:restore()
   end
   local value = M.value_of(item)
