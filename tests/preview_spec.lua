@@ -1,25 +1,63 @@
 local preview = require("controlk.preview")
 
-describe("preview", function()
-  local log
+-- A source over one value, logging every get and set.
+local function fake(opts)
+  opts = opts or {}
+  local source = {
+    id = "fake",
+    value = opts.value or "orig",
+    log = {},
+    enable_preview = opts.enable_preview ~= false,
+  }
+  source.get = function()
+    table.insert(source.log, "get")
+    if opts.get_error then
+      error("get boom")
+    end
+    return source.value
+  end
+  source.set = function(v)
+    table.insert(source.log, "set " .. vim.inspect(v))
+    if opts.set_error and v == opts.set_error then
+      error("set boom")
+    end
+    source.value = v
+  end
+  return source
+end
+
+local function row(text, extra)
+  return vim.tbl_extend("force", { text = text, source = "fake" }, extra or {})
+end
+
+describe("preview values", function()
+  it("value_of takes value, then text", function()
+    assert.are.equal("a", preview.value_of({ text = "a" }))
+    assert.are.same({ name = "a" }, preview.value_of({ text = "x", value = { name = "a" } }))
+    assert.are.equal(false, preview.value_of({ text = "x", value = false }))
+  end)
+
+  it("matches equal values and a table row that is part of the saved table", function()
+    assert.is_true(preview.matches("a", "a"))
+    assert.is_false(preview.matches("a", "b"))
+    assert.is_true(preview.matches({ name = "a" }, { name = "a", background = "dark" }))
+    assert.is_false(preview.matches({ name = "b" }, { name = "a", background = "dark" }))
+    assert.is_false(preview.matches("a", { name = "a" }))
+  end)
+
+  it("mark_current marks the matching row and keeps a row's own detail", function()
+    local items = { row("a"), row("b"), row("b", { detail = "mine" }) }
+    preview.mark_current(items, "b")
+    assert.is_nil(items[1].detail)
+    assert.are.equal("current", items[2].detail)
+    assert.are.equal("mine", items[3].detail)
+  end)
+end)
+
+describe("preview.new", function()
   local notified
   local notify = vim.notify
-
-  -- A row whose preview logs itself and returns an undo that logs too.
-  local function row(name)
-    return {
-      text = name,
-      preview = function(item)
-        table.insert(log, "preview " .. item.text)
-        return function()
-          table.insert(log, "undo " .. item.text)
-        end
-      end,
-    }
-  end
-
   before_each(function()
-    log = {}
     notified = {}
     vim.notify = function(msg, level)
       table.insert(notified, { msg = msg, level = level })
@@ -29,167 +67,122 @@ describe("preview", function()
     vim.notify = notify
   end)
 
-  it("previews the selected row", function()
-    local p = preview.new()
-    p:select(row("a"))
-    assert.are.same({ "preview a" }, log)
+  it("activate reads get once", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:select(row("b"))
+    local gets = vim.tbl_filter(function(l)
+      return l == "get"
+    end, s.log)
+    assert.are.equal(1, #gets)
+    assert.are.same({ true, "orig" }, { live:saved() })
   end)
 
-  it("undoes the last preview before the next", function()
-    local p = preview.new()
-    p:select(row("a"))
-    p:select(row("b"))
-    assert.are.same({ "preview a", "undo a", "preview b" }, log)
+  it("select sets the row value when preview is on", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    assert.are.same({ "get", 'set "a"' }, s.log)
   end)
 
-  it("does not preview the same item twice", function()
-    local p = preview.new()
-    local a = row("a")
-    p:select(a)
-    p:select(a)
-    assert.are.same({ "preview a" }, log)
+  it("select does not set again for a rebuilt row with the same value", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:select(row("a"))
+    assert.are.same({ "get", 'set "a"' }, s.log)
   end)
 
-  it("does not preview again a rebuilt row with the same keys", function()
-    local p = preview.new()
-    local function rebuilt()
-      local r = row("a")
-      r.path, r.bufnr, r.lnum, r.col, r.tag = "/x/a.lua", 4, 3, 1, "file"
-      return r
-    end
-    local first, second = rebuilt(), rebuilt()
-    p:select(first)
-    p:select(second)
-    assert.are.same({ "preview a" }, log)
-    assert.are.equal(second, p.item)
-    p:clear()
-    assert.are.same({ "preview a", "undo a" }, log)
+  it("select(nil) after a preview sets the saved value", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:select(nil)
+    assert.are.same({ "get", 'set "a"', 'set "orig"' }, s.log)
+    live:select(nil)
+    assert.are.equal(3, #s.log)
   end)
 
-  it("previews a rebuilt row that differs only in lnum", function()
-    local p = preview.new()
-    local first, second = row("a"), row("a")
-    first.lnum, second.lnum = 3, 4
-    p:select(first)
-    p:select(second)
-    assert.are.same({ "preview a", "undo a", "preview a" }, log)
+  it("restore sets the saved value once, and nothing without a preview", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:restore()
+    assert.are.same({ "get" }, s.log)
+    live:select(row("a"))
+    live:restore()
+    live:restore()
+    assert.are.same({ "get", 'set "a"', 'set "orig"' }, s.log)
   end)
 
-  it("previews a rebuilt row that differs in any one key", function()
-    local base = { text = "a", path = "/x", bufnr = 4, lnum = 3, col = 1, tag = "file" }
-    local other = { text = "b", path = "/y", bufnr = 5, lnum = 4, col = 2, tag = "buffer" }
-    for key, value in pairs(other) do
-      log = {}
-      local p = preview.new()
-      local first, second = row("a"), row("a")
-      for k, v in pairs(base) do
-        first[k], second[k] = v, v
-      end
-      second[key] = value
-      p:select(first)
-      p:select(second)
-      assert.are.same({ "preview a", "undo a", "preview " .. second.text }, log, key)
-    end
+  it("activating another source restores the previous one first", function()
+    local s, t = fake(), fake({ value = "t0" })
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:activate(t)
+    assert.are.same({ "get", 'set "a"', 'set "orig"' }, s.log)
+    assert.are.same({ "get" }, t.log)
+    live:activate(nil)
+    assert.is_false((live:saved()))
   end)
 
-  it("undoes a preview at once when it selected another row while it ran", function()
-    local p = preview.new()
-    local outer = {
-      text = "outer",
-      preview = function()
-        table.insert(log, "preview outer")
-        p:select(row("inner"))
-        return function()
-          table.insert(log, "undo outer")
-        end
-      end,
-    }
-    p:select(outer)
-    assert.are.same({ "preview outer", "preview inner", "undo outer" }, log)
-    p:clear()
-    assert.are.same({ "preview outer", "preview inner", "undo outer", "undo inner" }, log)
+  it("commit keeps the previewed value: restore then sets nothing", function()
+    local s = fake()
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:commit()
+    live:restore()
+    assert.are.same({ "get", 'set "a"' }, s.log)
   end)
 
-  it("undoes when a row without preview, or nothing, is selected", function()
-    local p = preview.new()
-    p:select(row("a"))
-    p:select({ text = "plain" })
-    p:select(nil)
-    assert.are.same({ "preview a", "undo a" }, log)
+  it("with enable_preview false, select never calls set", function()
+    local s = fake({ enable_preview = false })
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:select(nil)
+    live:restore()
+    assert.are.same({ "get" }, s.log)
+    assert.are.same({ true, "orig" }, { live:saved() })
   end)
 
-  it("clear undoes once", function()
-    local p = preview.new()
-    p:select(row("a"))
-    p:clear()
-    p:clear()
-    assert.are.same({ "preview a", "undo a" }, log)
-  end)
-
-  it("commit keeps the preview", function()
-    local p = preview.new()
-    p:select(row("a"))
-    p:commit()
-    p:clear()
-    assert.are.same({ "preview a" }, log)
-  end)
-
-  it("re-previews an item selected again after a clear", function()
-    local p = preview.new()
-    local a = row("a")
-    p:select(a)
-    p:clear()
-    p:select(a)
-    assert.are.same({ "preview a", "undo a", "preview a" }, log)
-  end)
-
-  it("accepts a preview that returns nothing", function()
-    local p = preview.new()
-    local quiet = {
-      text = "quiet",
-      preview = function(item)
-        table.insert(log, "preview " .. item.text)
-      end,
-    }
-    p:select(quiet)
-    p:clear()
-    assert.are.same({ "preview quiet" }, log)
-    assert.are.equal(0, #notified)
-  end)
-
-  it("notifies a preview error and keeps nothing pending", function()
-    local p = preview.new()
-    local bad = {
-      text = "bad",
-      preview = function()
-        error("boom")
-      end,
-    }
-    p:select(bad)
-    p:select(row("a"))
+  it("a failing set is notified and the next select still sets", function()
+    local s = fake({ set_error = "bad" })
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("bad"))
+    live:select(row("a"))
     assert.are.equal(1, #notified)
-    assert.truthy(notified[1].msg:find("controlk: preview failed:", 1, true))
-    assert.truthy(notified[1].msg:find("boom", 1, true))
+    assert.is_truthy(notified[1].msg:find("controlk: fake set failed:", 1, true))
     assert.are.equal(vim.log.levels.ERROR, notified[1].level)
-    assert.are.same({ "preview a" }, log)
+    assert.are.equal('set "a"', s.log[#s.log])
   end)
 
-  it("notifies an undo error and forgets it", function()
-    local p = preview.new()
-    local fragile = {
-      text = "fragile",
-      preview = function()
-        return function()
-          error("oops")
-        end
-      end,
-    }
-    p:select(fragile)
-    p:clear()
-    p:clear()
+  it("a failing get is notified and turns off preview for the activation", function()
+    local s = fake({ get_error = true })
+    local live = preview.new()
+    live:activate(s)
+    live:select(row("a"))
+    live:restore()
+    assert.are.same({ "get" }, s.log)
     assert.are.equal(1, #notified)
-    assert.truthy(notified[1].msg:find("controlk: undo of preview failed:", 1, true))
-    assert.truthy(notified[1].msg:find("oops", 1, true))
-    assert.are.equal(vim.log.levels.ERROR, notified[1].level)
+    assert.is_truthy(notified[1].msg:find("controlk: fake get failed:", 1, true))
+    assert.is_false((live:saved()))
+  end)
+
+  it("apply sets the row value and notifies an error", function()
+    local s = fake({ set_error = "bad" })
+    preview.apply(s, row("a"))
+    assert.are.same({ 'set "a"' }, s.log)
+    preview.apply(s, row("bad"))
+    assert.are.equal(1, #notified)
+    assert.is_truthy(notified[1].msg:find("controlk: fake set failed:", 1, true))
   end)
 end)

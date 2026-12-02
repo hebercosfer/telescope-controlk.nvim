@@ -99,7 +99,10 @@ local function run_default(query, ctx, done)
   util.collect(sources, query, ctx, done, util.DEFAULT_TIMEOUT_MS)
 end
 
-local function finder_for(id, ctx)
+---@param id string
+---@param ctx table
+---@param live controlk.Live
+local function finder_for(id, ctx, live)
   local items
   if id == DEFAULT then
     items = function(query, done)
@@ -108,7 +111,14 @@ local function finder_for(id, ctx)
   else
     local source = ctx.config.source_map[id]
     items = function(query, done)
-      util.call_source(source, query, ctx, done)
+      util.call_source(source, query, ctx, function(rows)
+        -- A source that sets a value: label the row of the value it had when it became active.
+        local ok, saved = live:saved()
+        if ok and source.get and source.set then
+          preview.mark_current(rows, saved)
+        end
+        done(rows)
+      end)
     end
   end
 
@@ -188,14 +198,13 @@ local function apply_style(opts, cfg)
   return opts, style
 end
 
--- Feeds `live` the selected row, and has it undo what the row's preview did when the locator
--- closes. Both hooks wrap the instance, as builtin.colorscheme does. set_selection sees every
--- change of the selected row, so previews work with the preview pane hidden (a previewer would
--- not be asked). close_windows runs on every close (Esc, <C-c>, leaving the prompt window), so
--- no preview outlives the locator. Enter on a row that acts commits first, so the undo is gone
--- by the time the windows close.
+-- Feeds `live` the selected row, and has it restore the saved value when the locator closes. Both
+-- hooks wrap the instance, as builtin.colorscheme does. set_selection sees every change of the
+-- selected row, so previews work with the preview pane hidden (a previewer would not be asked).
+-- close_windows runs on every close (Esc, <C-c>, leaving the prompt window), so no preview
+-- outlives the locator. Enter on a row that acts commits first, so nothing is restored.
 ---@param picker table the telescope picker instance
----@param live controlk.Preview
+---@param live controlk.Live
 local function hook_previews(picker, live)
   local set_selection = picker.set_selection
   picker.set_selection = function(self, row)
@@ -205,9 +214,9 @@ local function hook_previews(picker, live)
   end
   local close_windows = picker.close_windows
   picker.close_windows = function(status)
-    -- Undo even when closing fails, then let the failure through.
+    -- Restore even when closing fails, then let the failure through.
     local ok, err = pcall(close_windows, status)
-    live:clear()
+    live:restore()
     if not ok then
       error(err, 0)
     end
@@ -228,8 +237,11 @@ function M.open(opts, cfg)
     cache = {},
   }
 
-  -- What the selected row's `preview` did, and how to undo it.
+  -- The saved value of the active source, when it sets a value (`get` and `set`).
   local live = preview.new()
+  local function source_of(id)
+    return id ~= DEFAULT and cfg.source_map[id] or nil
+  end
 
   local current = DEFAULT
   local function on_input(prompt)
@@ -238,15 +250,16 @@ function M.open(opts, cfg)
     local result = { prompt = query }
     if id ~= current then
       current = id
-      live:clear()
-      result.updated_finder = finder_for(id, ctx)
+      -- Leaving a source restores its value; entering one reads `get` again.
+      live:activate(source_of(id))
+      result.updated_finder = finder_for(id, ctx, live)
     end
     return result
   end
 
   local picker = pickers.new(opts, {
     prompt_title = "Locator",
-    finder = finder_for(DEFAULT, ctx),
+    finder = finder_for(DEFAULT, ctx, live),
     sorter = make_sorter(opts),
     previewer = conf.grep_previewer(opts),
     on_input_filter_cb = on_input,
@@ -254,6 +267,9 @@ function M.open(opts, cfg)
       -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
       -- runs attach_mappings again, but copies none of the wrapped methods.
       hook_previews(action_state.get_current_picker(bufnr), live)
+      -- On open and on :Telescope resume: read the active source's value afresh. After an Enter
+      -- that set one, that is the value to mark and to go back to.
+      live:activate(source_of(current))
       actions.select_default:replace(function(prompt_bufnr)
         local entry = action_state.get_selected_entry()
         -- Nothing to act on: an empty list, or a hint ("type at least 1 character", a Lua
@@ -284,10 +300,17 @@ function M.open(opts, cfg)
           p:set_prompt((prefix and (prefix .. " ") or "") .. entry.value.query)
           return
         end
-        -- Enter on a row that acts is final: keep what its preview did, and let `run` see it.
+        -- Enter on a row that acts is final: nothing is restored. A row's own `run` wins; a row
+        -- of a source that sets a value gets that value set.
         live:commit()
         actions.close(prompt_bufnr)
-        util.act(entry.value)
+        local item = entry.value
+        local source = item.source and cfg.source_map[item.source]
+        if not item.run and source and source.set then
+          preview.apply(source, item)
+        else
+          util.act(item)
+        end
       end)
       return true
     end,
