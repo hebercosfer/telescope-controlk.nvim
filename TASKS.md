@@ -19,6 +19,16 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   the Telescope adapter and a future Snacks adapter can both draw it, and a user without a Nerd
   Font can turn it off. Acceptance: each default prefix has an icon, the prefix list shows them,
   and turning icons off leaves the text-only rows.
+- **T22. Prefix badge in the prompt.** Once a prefix and its space are typed (`c Widget`), show
+  the source's tag in its own colour in their place, with the prefix text hidden. Display only:
+  the prompt still holds `c Widget`. Deleting back past the space shows the prefix text again.
+  noice.nvim does this for the command line by drawing it itself; Telescope's prompt is a buffer,
+  so here it is an extmark that conceals `prefix .. " "` (conceallevel 2, concealcursor "i" on
+  the prompt window) with inline virtual text (Neovim 0.10+) for the tag. `parse.lua` already
+  says whether a prefix and its space match. Pairs with T14: the icon when icons are on, the tag
+  otherwise. Telescope-specific, so it lives in `picker.lua`. Acceptance: harness checks that
+  `c Widget` shows the badge and still searches classes, that the cursor stays where it was
+  typed, and that deleting the space shows `c` again.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
@@ -35,6 +45,9 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
 
 ## Known limitations
 
+- Right after `:Telescope resume`, the "current" label of a source with `get` and `set` shows
+  the value from before the last Enter until the first keystroke. Restoring is right; only the
+  label lags, because resume paints Telescope's cached rows.
 - clangd returns a class and its constructor as two workspace symbols, and the picker shows
   both. Grouping them is open.
 - The file system browser does not create files, which Qt Creator's locator does.
