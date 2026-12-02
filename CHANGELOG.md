@@ -9,9 +9,9 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Added
 
-- Items can preview while they are selected: `preview` is called with the item and may return
-  an undo, which runs unless Enter picks the row. A colorscheme source can show each theme as you
-  move.
+- Sources that set a value (`get`, `set`, `enable_preview`): the selected row's value is shown
+  as you move, Esc or leaving the source restores it, and Enter keeps it. A colorscheme source
+  previews each theme.
 
 ## [0.1.0] - 2026-11-24
 

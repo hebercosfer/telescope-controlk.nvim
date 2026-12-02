@@ -286,6 +286,9 @@ in the `?` list and in prefix suggestions like a built-in source.
         title = "TODO comments", -- optional; shown in the `?` list, default: the id
         tag = "todo",            -- optional; the tag column, default: the id
         items = function(query, ctx, done) ... end, -- required
+        get = function() ... end,  -- optional; see |controlk-get-set|
+        set = function(value) ... end,
+        enable_preview = false,    -- optional: preview the selection
       },
     }
 <
@@ -322,57 +325,55 @@ An item is a plain table. Every field is optional except `text`:
   `hint`         true for a message row; Enter does nothing
   `prompt`       Enter puts this text in the prompt instead of acting
   `pinned`       true ranks the row before every unpinned row
-  `preview`      function(item) called when the row is selected; may return
-                 an undo function
+  `value`        the value a source with `set` applies; default: `text`
 
-The undo runs when another row is selected, the source changes, or the locator
-closes without Enter acting on the row. Only one is pending, so every preview
-starts from the state you had before the locator opened. Enter on a row that
-acts keeps the preview: the undo is dropped, the locator closes, and then the
-item is run or opened as usual, so `run` sees what the preview did. A row with
-`preview` and nothing to run or open just keeps it. Enter on a hint or an
-empty list, or on a row that changes the list (a `?` row, a directory in `f`),
-does not keep it. An error in `preview` or in the undo is notified, and the
-locator stays open.
+                                                        *controlk-get-set*
+A source that picks a value for a setting (a colorscheme, a filetype,
+'background') gives `get` and `set`, together. `get()` returns the setting's
+value; `set(value)` puts a value in place. A row's value is its `value`, or
+its `text` when it has none. With `enable_preview = true`, the value of the
+selected row is set as the selection moves, as Telescope's `enable_preview`
+does for its colorscheme picker. Without it (the default), `set` runs on
+Enter only.
 
-A row is the same as the previous one when it has the same text, path, buffer,
-line, column and tag, so rebuilding rows on each keystroke does not re-run its
-preview. `items()` is called while the selected row's preview is applied, so a
-source that reads state the preview changes (for example `vim.g.colors_name`
-for a "current" label) should read it once, before any preview, such as on its
-first call, into `ctx.cache`.
+When the source becomes active (its prefix typed, or the locator resumed on
+it), `get()` is read once: the saved value. The row whose value matches it is
+labelled "current", unless it has a `detail` of its own. A value matches when
+it is equal, or, both being tables, when every field of the row's value is
+equal in the saved value: a row `{ name = "x" }` matches a saved
+`{ name = "x", background = "dark" }`.
 
-Example, colorschemes that show as the selection moves (`th `). Enter keeps
-the one selected, and anything else puts the old one back:
+The saved value is set back when no row is selected (a filter that matches
+nothing), when the source is left (another prefix, or text deleted back past
+the prefix's space) and when the locator closes without Enter. Typing the
+prefix again reads `get()` again. Enter on a row sets its value and restores
+nothing; a row with its own `run` runs that instead. In the default view
+(no prefix), rows of such a source are set on Enter but not previewed. An
+error in `get` or `set` is notified, and the locator stays open.
+
+Example, colorschemes that show as the selection moves (`th `), with
+'background' put back as well, as Telescope does:
 >lua
     sources = {
       themes = {
         prefix = "th",
         title = "Colorschemes",
         tag = "theme",
-        items = function(query, ctx, done)
-          local origin = vim.api.nvim_buf_get_name(ctx.origin_buf)
-          local list = {}
-          for _, name in ipairs(vim.fn.getcompletion(query, "color")) do
-            table.insert(list, {
-              text = name,
-              passthrough = true,
-              -- The preview pane shows the file you came from, coloured.
-              path = origin ~= "" and origin or nil,
-              preview = function()
-                local before = vim.g.colors_name or "default"
-                local background = vim.o.background
-                pcall(vim.cmd.colorscheme, name)
-                return function()
-                  pcall(vim.cmd.colorscheme, before)
-                  vim.o.background = background
-                end
-              end,
-              -- Enter runs this instead of opening the path.
-              run = function() vim.g.my_colorscheme = name end,
-            })
+        enable_preview = true,
+        items = function(_, _, done)
+          local rows = {}
+          for _, name in ipairs(vim.fn.getcompletion("", "color")) do
+            rows[#rows + 1] = { text = name, value = { name = name } }
           end
-          done(list)
+          done(rows)
+        end,
+        get = function()
+          return { name = vim.g.colors_name or "default",
+                   background = vim.o.background }
+        end,
+        set = function(v)
+          vim.cmd.colorscheme(v.name)
+          if v.background then vim.o.background = v.background end
         end,
       },
     }
