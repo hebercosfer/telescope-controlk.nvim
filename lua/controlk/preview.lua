@@ -1,99 +1,156 @@
--- The bookkeeping behind an item's `preview` field: which row is previewed, and the undo that
--- puts things back. Pure Lua; the picker feeds it the selection and never has to know how a
--- preview works, so this does not touch Telescope.
---
--- At most one undo is pending. A new selection calls it before the next preview starts, so every
--- preview begins from the state the user had before the locator opened.
+-- The saved value of a source that sets a value (`get` and `set`, see :h controlk-get-set).
+-- When such a source becomes active, its `get()` is read once and kept: the saved value. With
+-- `enable_preview`, the selected row's value is `set` as the selection moves, and the saved value
+-- is `set` back when no row is selected, when the source is left, or when the locator closes
+-- without Enter. Enter keeps what is set. Pure Lua: the picker feeds it the selection and never
+-- has to know what a value is, so this does not touch Telescope.
 
 local M = {}
 
--- What makes two item tables the same row to the user. Dynamic sources build new tables on every
--- keystroke, so the selected row would otherwise be undone and previewed again with each key.
-local ROW_KEYS = { "text", "path", "bufnr", "lnum", "col", "tag" }
+--- A row's value: `item.value`, or its text when it has none.
+---@param item table
+---@return any
+function M.value_of(item)
+  if item.value ~= nil then
+    return item.value
+  end
+  return item.text
+end
 
----@param a table|nil
----@param b table|nil
+--- Whether a row's value is the saved one: equal, or, both being tables, every field the row's
+--- value has is equal in the saved value. A row can name part of a setting (`{ name = "x" }`)
+--- while the saved value holds more of it (`{ name = "x", background = "dark" }`).
+---@param value any
+---@param saved any
 ---@return boolean
-local function same_row(a, b)
-  if a == b then
+function M.matches(value, saved)
+  if vim.deep_equal(value, saved) then
     return true
   end
-  if a == nil or b == nil then
+  if type(value) ~= "table" or type(saved) ~= "table" then
     return false
   end
-  for _, key in ipairs(ROW_KEYS) do
-    if a[key] ~= b[key] then
+  for key, field in pairs(value) do
+    if not vim.deep_equal(field, saved[key]) then
       return false
     end
   end
   return true
 end
 
---- Call an undo. An error in it is notified, not raised.
----@param undo fun()
-local function call_undo(undo)
-  local ok, err = pcall(undo)
-  if not ok then
-    vim.notify("controlk: undo of preview failed: " .. tostring(err), vim.log.levels.ERROR)
-  end
-end
-
----@class controlk.Preview
----@field item table|nil the selected item, whether or not it has a preview
----@field undo fun()|nil what the current item's preview returned
-local Preview = {}
-Preview.__index = Preview
-
----@return controlk.Preview
-function M.new()
-  return setmetatable({}, Preview)
-end
-
---- The selection moved to `item` (nil: no row is selected). The previous preview is undone, then
---- `item.preview(item)` runs, if it has one. Selecting the row that is already selected, as a
---- redraw does, changes nothing: that is the same table, or a new one with the same `text`,
---- `path`, `bufnr`, `lnum`, `col` and `tag` (a source that rebuilds its rows on each keystroke),
---- and the pending undo stays. An error in the preview is notified, and nothing stays pending.
----@param item table|nil
-function Preview:select(item)
-  if same_row(item, self.item) then
-    self.item = item
-    return
-  end
-  self:clear()
-  self.item = item
-  if item and type(item.preview) == "function" then
-    local ok, result = pcall(item.preview, item)
-    if not ok then
-      vim.notify("controlk: preview failed: " .. tostring(result), vim.log.levels.ERROR)
-    elseif type(result) == "function" then
-      if self.item == item then
-        self.undo = result
-      else
-        -- The preview itself selected or cleared something else, so this row is no longer the
-        -- one shown. Keeping its undo would overwrite the pending one.
-        call_undo(result)
-      end
+--- Label the rows whose value is the saved one "current", unless a row has a detail of its own.
+---@param items table[]
+---@param saved any
+function M.mark_current(items, saved)
+  for _, item in ipairs(items) do
+    if item.detail == nil and M.matches(M.value_of(item), saved) then
+      item.detail = "current"
     end
   end
 end
 
---- Undo the pending preview, if any, and forget the item. Calling it again does nothing.
---- An error in the undo is notified; the undo is not kept to be called again.
-function Preview:clear()
-  local undo = self.undo
-  self.undo = nil
-  self.item = nil
-  if undo then
-    call_undo(undo)
+--- Call `source.set(value)`. An error is notified, not raised.
+---@param source table
+---@param value any
+---@return boolean ok
+local function call_set(source, value)
+  local ok, err = pcall(source.set, value)
+  if not ok then
+    vim.notify(
+      ("controlk: %s set failed: %s"):format(source.id or "?", tostring(err)),
+      vim.log.levels.ERROR
+    )
+  end
+  return ok
+end
+
+--- Enter on a row of a source with `set`: put the row's value in place.
+---@param source table
+---@param item table
+function M.apply(source, item)
+  call_set(source, M.value_of(item))
+end
+
+---@class controlk.Live
+---@field source table|nil the active source, when it has `get` and `set`
+---@field ok boolean whether `get` answered for this activation
+---@field value any the saved value
+---@field shown any the value last set by a preview; meaningful while `dirty`
+---@field dirty boolean whether a preview set something the saved value has to undo
+local Live = {}
+Live.__index = Live
+
+---@return controlk.Live
+function M.new()
+  return setmetatable({ ok = false, dirty = false }, Live)
+end
+
+--- The active source changed (nil: none, or one without `get` and `set`). What the previous one
+--- previewed is restored first, then the new one's `get()` is read: since leaving restores, it
+--- reads the real setting.
+---@param source table|nil
+function Live:activate(source)
+  self:restore()
+  self.source, self.ok, self.value = nil, false, nil
+  if not (source and source.get and source.set) then
+    return
+  end
+  self.source = source
+  local ok, value = pcall(source.get)
+  if ok then
+    self.ok, self.value = true, value
+  else
+    vim.notify(
+      ("controlk: %s get failed: %s"):format(source.id or "?", tostring(value)),
+      vim.log.levels.ERROR
+    )
   end
 end
 
---- Keep what the preview did: forget the undo, and the item, without calling it.
---- For a final selection (Enter on a row that acts).
-function Preview:commit()
-  self.undo = nil
-  self.item = nil
+--- Whether there is a saved value, and the value.
+---@return boolean ok
+---@return any value
+function Live:saved()
+  return self.ok, self.value
+end
+
+---@return boolean
+function Live:previewing()
+  return self.source ~= nil and self.ok and self.source.enable_preview == true
+end
+
+--- The selection moved to `item` (nil: no row is selected). Its value is set, unless it is the
+--- value already shown (a redraw, or a row rebuilt on a keystroke). With no row, the saved value
+--- comes back.
+---@param item table|nil
+function Live:select(item)
+  if not self:previewing() then
+    return
+  end
+  if item == nil then
+    return self:restore()
+  end
+  local value = M.value_of(item)
+  if self.dirty and vim.deep_equal(value, self.shown) then
+    return
+  end
+  -- The value set by a failed `set` is unknown: the saved value is still the one to go back to.
+  self.dirty, self.shown = true, value
+  call_set(self.source, value)
+end
+
+--- Put the saved value back, if a preview set something. Calling it again does nothing.
+function Live:restore()
+  if not self.dirty then
+    return
+  end
+  self.dirty, self.shown = false, nil
+  call_set(self.source, self.value)
+end
+
+--- Keep what is set: Enter is final, so nothing is restored after it.
+function Live:commit()
+  self.dirty, self.shown = false, nil
 end
 
 return M
