@@ -188,6 +188,12 @@ local function add_user_sources(cfg, known, errors)
       problem = "title and tag must be strings"
     elseif spec.prefix ~= nil and spec.prefix ~= false and not is_valid_prefix(spec.prefix) then
       problem = ("invalid prefix %s"):format(vim.inspect(spec.prefix))
+    elseif (spec.get == nil) ~= (spec.set == nil) then
+      problem = "get and set go together"
+    elseif spec.get ~= nil and (type(spec.get) ~= "function" or type(spec.set) ~= "function") then
+      problem = "get and set must be functions"
+    elseif spec.enable_preview ~= nil and type(spec.enable_preview) ~= "boolean" then
+      problem = "enable_preview must be a boolean"
     end
     if problem then
       table.insert(errors, ("source '%s' ignored: %s"):format(tostring(id), problem))
@@ -197,6 +203,10 @@ local function add_user_sources(cfg, known, errors)
         title = spec.title or id,
         tag = spec.tag or id,
         items = spec.items,
+        -- A source that sets a value: see :h controlk-get-set.
+        get = spec.get,
+        set = spec.set,
+        enable_preview = spec.enable_preview == true,
       }
       if cfg.prefixes[id] == nil and spec.prefix ~= nil then
         cfg.prefixes[id] = spec.prefix

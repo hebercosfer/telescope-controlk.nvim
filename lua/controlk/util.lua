@@ -102,13 +102,16 @@ function M.terminal(cmd, cwd)
   vim.cmd("startinsert")
 end
 
---- Give every item a tag, falling back to the source's tag.
+--- Give every item a tag, falling back to the source's tag, and the id of its source.
 ---@param items table[]
 ---@param tag string
+---@param source_id string|nil
 ---@return table[] items
-function M.tag_items(items, tag)
+function M.tag_items(items, tag, source_id)
   for _, item in ipairs(items) do
     item.tag = item.tag or tag
+    -- Which source a row came from, so the picker finds its `set` in the default view too.
+    item.source = item.source or source_id
   end
   return items
 end
@@ -148,7 +151,7 @@ function M.call_source(source, query, ctx, done, timeout_ms)
       timer:close()
       timer = nil
     end
-    done(M.tag_items(type(items) == "table" and items or {}, source.tag))
+    done(M.tag_items(type(items) == "table" and items or {}, source.tag, source.id))
   end
 
   if timeout_ms then
