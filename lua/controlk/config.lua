@@ -194,6 +194,10 @@ local function add_user_sources(cfg, known, errors)
       problem = "get and set must be functions"
     elseif spec.enable_preview ~= nil and type(spec.enable_preview) ~= "boolean" then
       problem = "enable_preview must be a boolean"
+    elseif spec.on_select ~= nil and type(spec.on_select) ~= "function" then
+      problem = "on_select must be a function"
+    elseif spec.help ~= nil and type(spec.help) ~= "string" then
+      problem = "help must be a string"
     end
     if problem then
       table.insert(errors, ("source '%s' ignored: %s"):format(tostring(id), problem))
@@ -211,6 +215,9 @@ local function add_user_sources(cfg, known, errors)
         get = spec.get,
         set = spec.set,
         enable_preview = spec.enable_preview == true,
+        -- Called after Enter acted on a row; and the help Enter opens on a hint.
+        on_select = spec.on_select,
+        help = spec.help,
       }
       if cfg.prefixes[id] == nil and spec.prefix ~= nil then
         cfg.prefixes[id] = spec.prefix
