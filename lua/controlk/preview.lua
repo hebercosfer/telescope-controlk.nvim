@@ -109,10 +109,15 @@ function Live:activate(source)
   end
 end
 
---- Whether there is a saved value, and the value.
+--- Whether there is a saved value, and the value. With `source`, only when that source is the
+--- active one: a finder of the previous prefix can still answer after a switch.
+---@param source table|nil
 ---@return boolean ok
 ---@return any value
-function Live:saved()
+function Live:saved(source)
+  if source ~= nil and source ~= self.source then
+    return false, nil
+  end
   return self.ok, self.value
 end
 

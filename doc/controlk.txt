@@ -326,6 +326,8 @@ An item is a plain table. Every field is optional except `text`:
   `prompt`       Enter puts this text in the prompt instead of acting
   `pinned`       true ranks the row before every unpinned row
   `value`        the value a source with `set` applies; default: `text`
+  `source`       set by controlk to the id of the row's source; a source's
+                 own `source` field is kept, and then names the wrong one
 
                                                         *controlk-get-set*
 A source that picks a value for a setting (a colorscheme, a filetype,
@@ -348,8 +350,10 @@ nothing), when the source is left (another prefix, or text deleted back past
 the prefix's space) and when the locator closes without Enter. Typing the
 prefix again reads `get()` again. Enter on a row sets its value and restores
 nothing; a row with its own `run` runs that instead. In the default view
-(no prefix), rows of such a source are set on Enter but not previewed. An
-error in `get` or `set` is notified, and the locator stays open.
+(no prefix), rows of such a source are set on Enter, but not previewed or
+labelled. An error in `get` or `set` is notified, and the locator stays open;
+after a failed `get`, nothing is previewed or labelled until the source
+becomes active again.
 
 Example, colorschemes that show as the selection moves (`th `), with
 'background' put back as well, as Telescope does:

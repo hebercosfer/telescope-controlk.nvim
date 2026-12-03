@@ -228,6 +228,18 @@ describe("config.resolve with user sources", function()
     end
   end)
 
+  it("warns about enable_preview without get and set, and keeps the source", function()
+    local cfg, errors = config.resolve({
+      sources = { lonely = { prefix = "lo", items = items, enable_preview = true } },
+    })
+    assert.are.equal(1, #errors)
+    assert.is_truthy(
+      errors[1]:find("source 'lonely': enable_preview needs get and set", 1, true),
+      errors[1]
+    )
+    assert.are.equal(items, cfg.source_map.lonely.items)
+  end)
+
   it("defaults the title and the tag to the id", function()
     local cfg = config.resolve({ sources = { todo = { prefix = "td", items = items } } })
     assert.are.equal("todo", cfg.source_map.todo.title)

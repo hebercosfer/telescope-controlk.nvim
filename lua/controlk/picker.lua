@@ -113,8 +113,8 @@ local function finder_for(id, ctx, live)
     items = function(query, done)
       util.call_source(source, query, ctx, function(rows)
         -- A source that sets a value: label the row of the value it had when it became active.
-        local ok, saved = live:saved()
-        if ok and source.get and source.set then
+        local ok, saved = live:saved(source)
+        if ok then
           preview.mark_current(rows, saved)
         end
         done(rows)
