@@ -198,6 +198,10 @@ local function add_user_sources(cfg, known, errors)
     if problem then
       table.insert(errors, ("source '%s' ignored: %s"):format(tostring(id), problem))
     else
+      if spec.enable_preview and not spec.get then
+        -- Kept, but nothing would ever be previewed: say why.
+        table.insert(errors, ("source '%s': enable_preview needs get and set"):format(id))
+      end
       known[id] = {
         id = id,
         title = spec.title or id,

@@ -98,7 +98,8 @@ local function rows_of(picker)
   return rows
 end
 
-local function settle(picker)
+-- `empty`: the query is meant to have no rows, so a stable zero counts as settled too.
+local function settle(picker, empty)
   local last, stable = -1, 0
   vim.wait(8000, function()
     local n = 0
@@ -112,17 +113,16 @@ local function settle(picker)
     end
     last = n
     -- Zero rows can just mean the async sources have not answered yet (CTest on a slow
-    -- runner), so only rows count as settled. A query that really has no rows waits
-    -- out the 8 seconds above.
-    return stable >= 12 and n > 0
+    -- runner), so only rows count as settled, unless the caller expects none.
+    return stable >= 12 and (n > 0 or empty == true)
   end, 25)
 end
 
-local function open_picker(origin)
+local function open_picker(origin, opts)
   if vim.api.nvim_buf_get_name(0) ~= origin then
     vim.cmd.edit(origin)
   end
-  require("controlk").open({})
+  require("controlk").open(opts or {})
   local prompt = vim.api.nvim_get_current_buf()
   local picker = state.get_current_picker(prompt)
   vim.wait(150, function()
@@ -131,9 +131,9 @@ local function open_picker(origin)
   return picker, prompt
 end
 
-local function type_text(picker, prompt, text)
+local function type_text(picker, prompt, text, empty)
   vim.api.nvim_buf_set_lines(prompt, 0, -1, false, { picker.prompt_prefix .. text })
-  settle(picker)
+  settle(picker, empty)
   local rows = rows_of(picker)
   local shown = {}
   for i = 1, math.min(4, #rows) do
@@ -1022,7 +1022,7 @@ local function config_session()
   picker, prompt = open_picker(pv_origin)
   type_text(picker, prompt, "pv ")
   move(prompt)
-  type_text(picker, prompt, "pv none")
+  type_text(picker, prompt, "pv none", true)
   local after_none = vim.g.controlk_pv
   close(prompt)
   check("an empty filter restores", after_none == "green", tostring(after_none))
@@ -1047,16 +1047,10 @@ local function config_session()
   )
 
   pv_reset()
-  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
-    vim.cmd.edit(pv_origin)
-  end
   -- Wide enough that the layout would show a preview pane, so only `previewer = false` hides it.
   local pv_columns = vim.o.columns
   vim.o.columns = 200
-  require("controlk").open({ previewer = false })
-  prompt = vim.api.nvim_get_current_buf()
-  picker = state.get_current_picker(prompt)
-  wait(150)
+  picker, prompt = open_picker(pv_origin, { previewer = false })
   type_text(picker, prompt, "pv ")
   move(prompt)
   local hidden_row = selected(picker)
@@ -1120,9 +1114,9 @@ local function config_session()
   say("== Enter with nothing to act on opens the help")
   -- Types text, presses Enter through Telescope's real action, and returns the help tag under
   -- the cursor, or what is open instead.
-  local function help_after(text)
+  local function help_after(text, empty)
     local p, b = open_picker(FIX .. "/proj/src/widget.h")
-    type_text(p, b, text)
+    type_text(p, b, text, empty)
     actions.select_default(b)
     vim.wait(300, function()
       return vim.bo.filetype == "help"
@@ -1138,13 +1132,13 @@ local function config_session()
     vim.cmd.helpclose()
     return tag
   end
-  local tag = help_after("C zzqqxx")
+  local tag = help_after("C zzqqxx", true)
   check("an empty list opens the source's help, by id", tag == "controlk-source-lsp_classes", tag)
   tag = help_after("C ")
   check("Enter on a hint row opens the help too", tag == "controlk-source-lsp_classes", tag)
-  tag = help_after("g none")
+  tag = help_after("g none", true)
   check("a user source opens the list of sources", tag == "controlk-sources", tag)
-  tag = help_after("zzqqxx")
+  tag = help_after("zzqqxx", true)
   check("an empty default view opens its help", tag == "controlk-default-view", tag)
 
   -- `? text`: the prefixes it names, then their sections of controlk's help, then the tags.

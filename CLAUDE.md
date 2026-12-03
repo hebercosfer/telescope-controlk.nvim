@@ -28,7 +28,7 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   Snacks adapter stays possible.
 - A source has one contract: `items(query, ctx, done)`. Items are plain tables: `text`, `detail`,
   `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `pinned`,
-  `value`. A source must not assume a UI.
+  `value`; controlk sets `source` (the source id). A source must not assume a UI.
 - A source that sets a value also gives `get`, `set` and optionally `enable_preview`. `get()` is
   read once per activation (prefix typed, open, resume) and is the value restored (`set(saved)`)
   on leaving the source, on an empty selection and on any close without Enter; Enter sets the
@@ -59,7 +59,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 201/201; LSP+CMake 77/77;
+Both must pass before a commit. The last recorded results: unit 203/203; LSP+CMake 77/77;
 config 45/45; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
