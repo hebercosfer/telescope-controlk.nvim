@@ -207,6 +207,55 @@ describe("preview.new", function()
     assert.are.same({ true, "orig" }, { live:saved() })
   end)
 
+  it("get and set receive ctx", function()
+    local seen = {}
+    local s = {
+      id = "fake",
+      enable_preview = true,
+      get = function(ctx)
+        seen.get = ctx
+        return "orig"
+      end,
+      set = function(_, ctx)
+        seen.set = ctx
+      end,
+    }
+    local ctx = {}
+    local live = preview.new()
+    live:activate(s, ctx)
+    live:select(row("a"))
+    assert.are.equal(ctx, seen.get)
+    assert.are.equal(ctx, seen.set)
+    seen.set = nil
+    preview.apply(s, row("b"), ctx)
+    assert.are.equal(ctx, seen.set)
+  end)
+
+  it("selected calls on_select with the row value", function()
+    local got
+    local s = {
+      id = "fake",
+      on_select = function(value, item)
+        got = { value, item.text }
+      end,
+    }
+    preview.selected(s, row("a", { value = { name = "a" } }))
+    assert.are.same({ { name = "a" }, "a" }, got)
+    preview.selected({ id = "plain" }, row("b"))
+  end)
+
+  it("on_select errors are notified", function()
+    preview.selected({
+      id = "fake",
+      on_select = function()
+        error("pick boom")
+      end,
+    }, row("a"))
+    assert.are.equal(1, #notified)
+    assert.is_truthy(notified[1].msg:find("controlk: fake on_select failed:", 1, true))
+    assert.are.equal(vim.log.levels.ERROR, notified[1].level)
+  end)
+
   it("apply sets the row value and notifies an error", function()
     local s = fake({ set_error = "bad" })
     preview.apply(s, row("a"))

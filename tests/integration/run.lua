@@ -844,9 +844,19 @@ local function value_source(prefix, var, enable_preview)
     title = "Value source " .. prefix,
     tag = prefix,
     enable_preview = enable_preview,
+    help = "controlk-get-set",
+    -- Every Enter that acted, in order: the on_select checks read it.
+    on_select = function(value)
+      local seen = vim.g.controlk_selected or {}
+      table.insert(seen, prefix .. "=" .. tostring(value))
+      vim.g.controlk_selected = seen
+    end,
     items = function(query, _, done)
       if query == "none" then
         return done({})
+      end
+      if query == "boom" then
+        error("value source boom")
       end
       local rows = {}
       for _, name in ipairs({ "red", "green", "blue" }) do
@@ -1111,6 +1121,36 @@ local function config_session()
     ("%s, %s"):format(tostring(off_row), tostring(vim.g.controlk_pw))
   )
 
+  -- on_select: once per Enter that acted, never for a preview, Esc or leaving the source.
+  pv_reset()
+  vim.g.controlk_selected = {}
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  move(prompt)
+  type_text(picker, prompt, "b ")
+  close(prompt)
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  move(prompt)
+  close(prompt)
+  local quiet = vim.inspect(vim.g.controlk_selected)
+  check(
+    "on_select does not run on Esc, preview or leaving the source",
+    #vim.g.controlk_selected == 0,
+    quiet
+  )
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  move(prompt)
+  local chosen = selected(picker)
+  actions.select_default(prompt)
+  wait(100)
+  check(
+    "on_select runs once after Enter, with the value",
+    vim.deep_equal(vim.g.controlk_selected, { "pv=" .. tostring(chosen) }),
+    vim.inspect(vim.g.controlk_selected)
+  )
+
   say("== Enter with nothing to act on opens the help")
   -- Types text, presses Enter through Telescope's real action, and returns the help tag under
   -- the cursor, or what is open instead.
@@ -1140,6 +1180,8 @@ local function config_session()
   check("a user source opens the list of sources", tag == "controlk-sources", tag)
   tag = help_after("zzqqxx", true)
   check("an empty default view opens its help", tag == "controlk-default-view", tag)
+  tag = help_after("pv boom")
+  check("Enter on a hint of a source with help opens that help", tag == "controlk-get-set", tag)
 
   -- `? text`: the prefixes it names, then their sections of controlk's help, then the tags.
   local hp, hb = open_picker(FIX .. "/proj/src/widget.h")

@@ -251,7 +251,7 @@ function M.open(opts, cfg)
     if id ~= current then
       current = id
       -- Leaving a source restores its value; entering one reads `get` again.
-      live:activate(source_of(id))
+      live:activate(source_of(id), ctx)
       result.updated_finder = finder_for(id, ctx, live)
     end
     return result
@@ -269,7 +269,7 @@ function M.open(opts, cfg)
       hook_previews(action_state.get_current_picker(bufnr), live)
       -- On open and on :Telescope resume: read the active source's value afresh. After an Enter
       -- that set one, that is the value to mark and to go back to.
-      live:activate(source_of(current))
+      live:activate(source_of(current), ctx)
       actions.select_default:replace(function(prompt_bufnr)
         local entry = action_state.get_selected_entry()
         -- Nothing to act on: an empty list, or a hint ("type at least 1 character", a Lua
@@ -280,7 +280,9 @@ function M.open(opts, cfg)
           local p = action_state.get_current_picker(prompt_bufnr)
           local id = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
           actions.close(prompt_bufnr)
-          vim.cmd.help(util.help_tag(id))
+          -- A source may name its own section (`help`): a builtin, used under any id.
+          local source = id and cfg.source_map[id]
+          vim.cmd.help(source and source.help or util.help_tag(id))
           return
         end
         -- An item with a prompt (the ? list) rewrites the input and keeps the picker open.
@@ -307,10 +309,11 @@ function M.open(opts, cfg)
         local item = entry.value
         local source = item.source and cfg.source_map[item.source]
         if not item.run and source and source.set then
-          preview.apply(source, item)
+          preview.apply(source, item, ctx)
         else
           util.act(item)
         end
+        preview.selected(source, item)
       end)
       return true
     end,

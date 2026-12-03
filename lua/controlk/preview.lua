@@ -54,9 +54,10 @@ end
 --- Call `source.set(value)`. An error is notified, not raised.
 ---@param source table
 ---@param value any
+---@param ctx table|nil the locator's ctx, passed on to `set`
 ---@return boolean ok
-local function call_set(source, value)
-  local ok, err = pcall(source.set, value)
+local function call_set(source, value, ctx)
+  local ok, err = pcall(source.set, value, ctx)
   if not ok then
     vim.notify(
       ("controlk: %s set failed: %s"):format(source.id or "?", tostring(err)),
@@ -69,8 +70,25 @@ end
 --- Enter on a row of a source with `set`: put the row's value in place.
 ---@param source table
 ---@param item table
-function M.apply(source, item)
-  call_set(source, M.value_of(item))
+---@param ctx table|nil
+function M.apply(source, item, ctx)
+  call_set(source, M.value_of(item), ctx)
+end
+
+--- Enter acted on `item`: tell its source, if it has `on_select`. An error is notified.
+---@param source table|nil
+---@param item table
+function M.selected(source, item)
+  if not (source and source.on_select) then
+    return
+  end
+  local ok, err = pcall(source.on_select, M.value_of(item), item)
+  if not ok then
+    vim.notify(
+      ("controlk: %s on_select failed: %s"):format(source.id or "?", tostring(err)),
+      vim.log.levels.ERROR
+    )
+  end
 end
 
 ---@class controlk.Live
@@ -79,6 +97,7 @@ end
 ---@field value any the saved value
 ---@field shown any the value last set by a preview; meaningful while `dirty`
 ---@field dirty boolean whether a preview set something the saved value has to undo
+---@field ctx table|nil the locator's ctx, given to `get` and `set`
 local Live = {}
 Live.__index = Live
 
@@ -91,14 +110,15 @@ end
 --- previewed is restored first, then the new one's `get()` is read: since leaving restores, it
 --- reads the real setting.
 ---@param source table|nil
-function Live:activate(source)
+---@param ctx table|nil the locator's ctx, given to `get` and `set`
+function Live:activate(source, ctx)
   self:restore()
-  self.source, self.ok, self.value = nil, false, nil
+  self.source, self.ok, self.value, self.ctx = nil, false, nil, ctx
   if not (source and source.get and source.set) then
     return
   end
   self.source = source
-  local ok, value = pcall(source.get)
+  local ok, value = pcall(source.get, ctx)
   if ok then
     self.ok, self.value = true, value
   else
@@ -145,7 +165,7 @@ function Live:select(item)
   end
   -- The value set by a failed `set` is unknown: the saved value is still the one to go back to.
   self.dirty, self.shown = true, value
-  call_set(self.source, value)
+  call_set(self.source, value, self.ctx)
 end
 
 --- Put the saved value back, if a preview set something. Calling it again does nothing.
@@ -154,7 +174,7 @@ function Live:restore()
     return
   end
   self.dirty, self.shown = false, nil
-  call_set(self.source, self.value)
+  call_set(self.source, self.value, self.ctx)
 end
 
 --- Keep what is set: Enter is final, so nothing is restored after it.

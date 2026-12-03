@@ -240,6 +240,28 @@ describe("config.resolve with user sources", function()
     assert.are.equal(items, cfg.source_map.lonely.items)
   end)
 
+  it("keeps on_select and help", function()
+    local function on_select() end
+    local cfg, errors = config.resolve({
+      sources = { x = { items = items, on_select = on_select, help = "controlk-get-set" } },
+    })
+    assert.are.same({}, errors)
+    assert.are.equal(on_select, cfg.source_map.x.on_select)
+    assert.are.equal("controlk-get-set", cfg.source_map.x.help)
+  end)
+
+  it("rejects a non-function on_select or a non-string help", function()
+    for spec, problem in pairs({
+      [{ items = items, on_select = 1 }] = "on_select must be a function",
+      [{ items = items, help = 2 }] = "help must be a string",
+    }) do
+      local cfg, errors = config.resolve({ sources = { x = spec } })
+      assert.are.equal(1, #errors)
+      assert.is_truthy(errors[1]:find("source 'x' ignored: " .. problem, 1, true), errors[1])
+      assert.is_nil(cfg.source_map.x)
+    end
+  end)
+
   it("defaults the title and the tag to the id", function()
     local cfg = config.resolve({ sources = { todo = { prefix = "td", items = items } } })
     assert.are.equal("todo", cfg.source_map.todo.title)
