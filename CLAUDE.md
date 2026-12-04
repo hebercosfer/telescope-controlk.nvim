@@ -64,7 +64,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=config (same command)
 
 Both must pass before a commit. The last recorded results: unit 231/231; LSP+CMake 80/80;
-config 53/53; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
+config 54/54; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
 

@@ -29,10 +29,15 @@ end
 
 --- Apply user options: the `extensions.controlk` table of `telescope.setup()`.
 ---@param opts table|nil
-function M.setup(opts)
+---@param how { from_extension: boolean }|nil set by the Telescope extension
+function M.setup(opts, how)
   local resolved, errors = config.resolve(opts)
   state.config = resolved
   state.errors = errors
+  -- Loaded before telescope.setup (lazy.nvim loads controlk when a config requires
+  -- controlk.builtin, which can be inside Telescope's own config): set up with nothing, and the
+  -- real options are still to come. See awaiting_config().
+  state.awaiting = how ~= nil and how.from_extension == true and (opts == nil or next(opts) == nil)
   for _, message in ipairs(errors) do
     vim.notify("controlk: " .. message, vim.log.levels.WARN)
   end
@@ -43,6 +48,12 @@ end
 ---@param opts table|nil telescope picker options
 function M.open(opts)
   require("controlk.picker").open(opts or {}, state.config)
+end
+
+--- Whether the extension set controlk up with no options, and nothing has set it up since.
+---@return boolean
+function M.awaiting_config()
+  return state.awaiting == true
 end
 
 ---@return table resolved configuration

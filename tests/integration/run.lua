@@ -1414,6 +1414,44 @@ local function config_session()
   )
   vim.cmd.bwipeout()
 
+  say("== loaded before telescope.setup")
+  -- lazy.nvim loads controlk as soon as a config requires controlk.builtin, which can be inside
+  -- Telescope's own config, before telescope.setup: the extension is then set up with nothing,
+  -- and Telescope only stores the config it gets afterwards.
+  require("telescope").setup({ extensions = {} })
+  require("telescope").load_extension("controlk")
+  require("telescope").setup({
+    extensions = {
+      controlk = {
+        sources = {
+          early = {
+            prefix = "ea",
+            items = function(_, _, done)
+              done({ { text = "early row", passthrough = true } })
+            end,
+          },
+        },
+      },
+    },
+  })
+  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
+    vim.cmd.edit(pv_origin)
+  end
+  vim.cmd("Telescope controlk")
+  prompt = vim.api.nvim_get_current_buf()
+  picker = state.get_current_picker(prompt)
+  wait(150)
+  rows = picker and type_text(picker, prompt, "ea ") or {}
+  if picker then
+    close(prompt)
+  end
+  check(
+    "a config given to telescope.setup after the extension loaded is used",
+    has_display(rows, "early row"),
+    tostring(#rows) .. " rows"
+  )
+  require("controlk").setup({})
+
   say("== command and validation")
   vim.cmd("Telescope controlk")
   check(
