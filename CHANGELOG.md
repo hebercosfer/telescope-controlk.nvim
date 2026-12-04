@@ -22,8 +22,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 ### Fixed
 
 - A controlk config given to `telescope.setup()` is used even when controlk was loaded first (as
-  lazy.nvim does when a config requires `controlk.builtin` inside Telescope's own config):
-  `:Telescope controlk` takes it when it opens.
+  lazy.nvim does when a config requires `controlk.builtin` inside Telescope's own config): it is
+  taken when startup ends, so the `keymap` option and `:checkhealth` have it too.
 
 ## [0.1.0] - 2026-11-24
 

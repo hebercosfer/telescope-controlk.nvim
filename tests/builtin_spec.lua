@@ -112,6 +112,24 @@ describe("builtin.find_files", function()
   end)
 end)
 
+describe("builtin.find_files exits", function()
+  it("keeps what a failing command printed, with its error as a hint", function()
+    local dir = tree({ "a.txt" })
+    local cmd = { "sh", "-c", "echo a.txt; echo 'cannot read locked' >&2; exit 2" }
+    local items = rows(builtin.find_files({ cwd = dir, find_command = cmd }), new_ctx(dir))
+    assert.are.equal(2, #items)
+    assert.is_true(items[1].hint)
+    assert.is_truthy(items[1].text:find("cannot read locked", 1, true), items[1].text)
+    assert.are.equal("a.txt", items[2].text)
+  end)
+
+  it("treats a silent exit 1 with no output as an empty list", function()
+    local dir = tree({ "ignored.txt" })
+    local cmd = { "sh", "-c", "exit 1" }
+    assert.are.same({}, rows(builtin.find_files({ cwd = dir, find_command = cmd }), new_ctx(dir)))
+  end)
+end)
+
 describe("builtin.oldfiles", function()
   local saved
   before_each(function()

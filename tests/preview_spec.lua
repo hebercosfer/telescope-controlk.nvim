@@ -231,6 +231,12 @@ describe("preview.new", function()
     assert.are.equal(ctx, seen.set)
   end)
 
+  it("apply says whether set worked", function()
+    local s = fake({ set_error = "bad" })
+    assert.is_true(preview.apply(s, row("a")))
+    assert.is_false(preview.apply(s, row("bad")))
+  end)
+
   it("selected calls on_select with the row value", function()
     local got
     local s = {
