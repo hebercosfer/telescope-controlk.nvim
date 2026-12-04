@@ -912,6 +912,11 @@ local function config_session()
             end,
           },
           pv = value_source("pv", "controlk_pv", true),
+          ff = require("controlk.builtin").find_files({
+            prefix = "ff",
+            cwd = FIX .. "/proj/src",
+            find_command = { "find", ".", "-type", "f" },
+          }),
           pw = value_source("pw", "controlk_pw", false),
         },
       },
@@ -1149,6 +1154,18 @@ local function config_session()
     "on_select runs once after Enter, with the value",
     vim.deep_equal(vim.g.controlk_selected, { "pv=" .. tostring(chosen) }),
     vim.inspect(vim.g.controlk_selected)
+  )
+
+  say("== builtins")
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "ff main.cpp")
+  actions.select_default(prompt)
+  wait(150)
+  local opened = vim.api.nvim_buf_get_name(0)
+  check(
+    "find_files on a fixture folder opens a file",
+    vim.fs.normalize(opened) == vim.fs.normalize(FIX .. "/proj/src/main.cpp"),
+    opened
   )
 
   say("== Enter with nothing to act on opens the help")
