@@ -67,20 +67,23 @@ local function expand(path)
   return vim.fs.normalize(vim.fn.expand(path))
 end
 
---- Run `cmd` in `cwd`; `done(lines)` with its stdout lines on the main loop, or `done(nil, why)`
---- when it cannot run or exits non-zero (why: the first line of stderr).
+--- Run `cmd` in `cwd`; `done(lines, why)` on the main loop with its stdout lines, and `why` when
+--- it exits non-zero (the first line of stderr). A command that cannot run gives `done(nil, why)`.
+--- What a failing command printed is kept: rg lists every readable file and exits 2 when one
+--- folder is unreadable. A silent exit 1 with no output is no files (rg in an empty folder).
 local function run_lines(cmd, cwd, done)
   local ok, err = pcall(vim.system, cmd, { cwd = cwd, text = true }, function(res)
     vim.schedule(function()
-      if res.code ~= 0 then
-        local why = vim.split(vim.trim(res.stderr or ""), "\n")[1]
-        return done(nil, ("%s failed: %s"):format(cmd[1], why ~= "" and why or res.code))
-      end
       local lines = {}
       for line in (res.stdout or ""):gmatch("[^\n]+") do
         table.insert(lines, line)
       end
-      done(lines)
+      local stderr = vim.trim(res.stderr or "")
+      if res.code == 0 or (res.code == 1 and #lines == 0 and stderr == "") then
+        return done(lines)
+      end
+      local why = vim.split(stderr, "\n")[1]
+      done(lines, ("%s failed: %s"):format(cmd[1], why ~= "" and why or res.code))
     end)
   end)
   if not ok then
@@ -88,9 +91,9 @@ local function run_lines(cmd, cwd, done)
   end
 end
 
---- Rows for paths printed by a command run in `dir`.
-local function path_rows(lines, dir)
-  local items = {}
+--- Rows for paths printed by a command run in `dir`, after a hint when it failed (`why`).
+local function path_rows(lines, dir, why, tag)
+  local items = why and { util.hint(why, tag) } or {}
   for _, rel in ipairs(lines) do
     local path = vim.fs.normalize(util.is_absolute(rel) and rel or (dir .. "/" .. rel))
     table.insert(items, { text = rel, path = path, value = path })
@@ -145,7 +148,7 @@ function M.find_files(opts)
           end
         end
         run_lines(cmd, cwd, function(lines, why)
-          finish(lines and path_rows(lines, cwd) or { util.hint(why, tag) })
+          finish(lines and path_rows(lines, cwd, why, tag) or { util.hint(why, tag) })
         end)
       end, done)
     end,
@@ -194,7 +197,9 @@ function M.git_files(opts)
           vim.list_extend(cmd, { "--others", "--exclude-standard" })
         end
         run_lines(cmd, cwd, function(lines, why)
-          finish(lines and path_rows(lines, cwd) or { util.hint(why, opts.tag or "git") })
+          local tag = opts.tag or "git"
+          -- Outside a work tree git prints nothing and fails: the hint alone.
+          finish(#(lines or {}) > 0 and path_rows(lines, cwd, why, tag) or { util.hint(why, tag) })
         end)
       end, done)
     end,

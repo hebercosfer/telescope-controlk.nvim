@@ -308,12 +308,16 @@ function M.open(opts, cfg)
         actions.close(prompt_bufnr)
         local item = entry.value
         local source = item.source and cfg.source_map[item.source]
+        local acted = true
         if not item.run and source and source.set then
-          preview.apply(source, item, ctx)
+          acted = preview.apply(source, item, ctx)
         else
           util.act(item)
         end
-        preview.selected(source, item)
+        -- Only after Enter really acted: a `set` that failed was notified, and is not a choice.
+        if acted then
+          preview.selected(source, item)
+        end
       end)
       return true
     end,

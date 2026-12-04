@@ -924,6 +924,9 @@ local function value_source(prefix, var, enable_preview)
       if query == "boom" then
         error("value source boom")
       end
+      if query == "only-bad" then
+        return done({ { text = "bad", passthrough = true } })
+      end
       local rows = {}
       for _, name in ipairs({ "red", "green", "blue" }) do
         table.insert(rows, { text = name, passthrough = true })
@@ -934,6 +937,9 @@ local function value_source(prefix, var, enable_preview)
       return vim.g[var]
     end,
     set = function(value)
+      if value == "bad" then
+        error("cannot set bad")
+      end
       vim.g[var] = value
     end,
   }
@@ -1220,6 +1226,17 @@ local function config_session()
   local chosen = selected(picker)
   actions.select_default(prompt)
   wait(100)
+  local once = vim.deepcopy(vim.g.controlk_selected)
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv only-bad")
+  actions.select_default(prompt)
+  wait(100)
+  check(
+    "on_select does not run when set fails",
+    vim.deep_equal(vim.g.controlk_selected, once),
+    vim.inspect(vim.g.controlk_selected)
+  )
+  vim.g.controlk_selected = once
   check(
     "on_select runs once after Enter, with the value",
     vim.deep_equal(vim.g.controlk_selected, { "pv=" .. tostring(chosen) }),
@@ -1423,6 +1440,7 @@ local function config_session()
   require("telescope").setup({
     extensions = {
       controlk = {
+        keymap = "<leader>j",
         sources = {
           early = {
             prefix = "ea",
@@ -1434,6 +1452,17 @@ local function config_session()
       },
     },
   })
+  -- The harness runs from -c, before VimEnter; a real start reaches it once plugins are loaded.
+  if vim.v.vim_did_enter == 0 then
+    vim.api.nvim_exec_autocmds("VimEnter", { modeline = false })
+  end
+  wait(100)
+  check(
+    "after an early load, the stored keymap is mapped before any open",
+    (vim.fn.maparg("<leader>j", "n", false, true).rhs or ""):find("Telescope controlk", 1, true)
+      ~= nil,
+    vim.inspect(vim.fn.maparg("<leader>j", "n", false, true).rhs)
+  )
   if vim.api.nvim_buf_get_name(0) ~= pv_origin then
     vim.cmd.edit(pv_origin)
   end

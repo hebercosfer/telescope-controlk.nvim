@@ -71,8 +71,9 @@ end
 ---@param source table
 ---@param item table
 ---@param ctx table|nil
+---@return boolean ok whether `set` worked
 function M.apply(source, item, ctx)
-  call_set(source, M.value_of(item), ctx)
+  return call_set(source, M.value_of(item), ctx)
 end
 
 --- Enter acted on `item`: tell its source, if it has `on_select`. An error is notified.
