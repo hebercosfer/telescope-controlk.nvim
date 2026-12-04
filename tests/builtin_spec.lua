@@ -198,3 +198,105 @@ describe("builtin LSP sources", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
+
+describe("builtin Vim-list sources", function()
+  it("colorscheme get and set restore theme and background", function()
+    vim.o.background = "dark"
+    vim.cmd.colorscheme("default")
+    local src = builtin.colorscheme({})
+    local ctx = new_ctx("/tmp")
+    local saved = src.get(ctx)
+    src.set({ name = "zellner" }, ctx)
+    assert.are.equal("zellner", vim.g.colors_name)
+    src.set(saved, ctx)
+    assert.are.equal("default", vim.g.colors_name)
+    assert.are.equal("dark", vim.o.background)
+  end)
+
+  it("colorscheme ignore_builtins hides the schemes Neovim ships", function()
+    local names = texts(rows(builtin.colorscheme({ ignore_builtins = true }), new_ctx("/tmp")))
+    assert.is_false(vim.tbl_contains(names, "default"))
+    assert.is_false(vim.tbl_contains(names, "zellner"))
+    names = texts(rows(builtin.colorscheme({}), new_ctx("/tmp")))
+    assert.is_true(vim.tbl_contains(names, "zellner"))
+  end)
+
+  it("colorscheme passes the name to on_select", function()
+    local got
+    local src = builtin.colorscheme({
+      on_select = function(name)
+        got = name
+      end,
+    })
+    src.on_select({ name = "zellner" }, { text = "zellner" })
+    assert.are.equal("zellner", got)
+  end)
+
+  it("filetypes get and set use the origin buffer", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    local ctx = new_ctx("/tmp")
+    ctx.origin_buf = buf
+    local src = builtin.filetypes({ enable_preview = true })
+    assert.is_true(src.enable_preview)
+    assert.are.equal("", src.get(ctx))
+    src.set("lua", ctx)
+    assert.are.equal("lua", vim.bo[buf].filetype)
+    assert.are_not.equal("lua", vim.bo.filetype)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  it("keymaps lists a mapping with its description", function()
+    vim.keymap.set("n", "<leader>zq", function() end, { desc = "controlk test map" })
+    local items = rows(builtin.keymaps({}), new_ctx("/tmp"))
+    local found
+    for _, item in ipairs(items) do
+      if item.detail == "controlk test map" then
+        found = item
+      end
+    end
+    vim.keymap.del("n", "<leader>zq")
+    assert.is_not_nil(found)
+    assert.are.equal("function", type(found.run))
+  end)
+
+  it("highlights lists groups with a run", function()
+    local items = rows(builtin.highlights({}), new_ctx("/tmp"))
+    assert.is_true(#items > 10)
+    assert.are.equal("function", type(items[1].run))
+  end)
+
+  it("completion needs run, or get and set", function()
+    local ok, err = pcall(builtin.completion, "option", {})
+    assert.is_false(ok)
+    assert.is_truthy(err:find("needs run, or get and set", 1, true), err)
+    assert.is_true(pcall(builtin.completion, "option", { run = function() end }))
+    local src = builtin.completion("event", { run = function() end })
+    assert.is_true(vim.tbl_contains(texts(rows(src, new_ctx("/tmp"))), "BufEnter"))
+    assert.are.equal("Completion: event", src.title)
+    assert.are.equal("event", src.tag)
+  end)
+
+  it("completion of an unknown kind is a hint", function()
+    local src = builtin.completion("no_such_kind", { run = function() end })
+    local items = rows(src, new_ctx("/tmp"))
+    assert.are.equal(1, #items)
+    assert.is_true(items[1].hint)
+  end)
+
+  it("each Vim-list builtin sets help and tag", function()
+    for name, tag in pairs({
+      colorscheme = "theme",
+      filetypes = "ft",
+      highlights = "hl",
+      keymaps = "map",
+    }) do
+      local src = builtin[name]({})
+      assert.are.equal("controlk-builtin-" .. name, src.help)
+      assert.are.equal(tag, src.tag)
+    end
+    assert.are.equal(
+      "controlk-builtin-completion",
+      builtin.completion("event", { run = function() end }).help
+    )
+  end)
+end)
