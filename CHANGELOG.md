@@ -7,6 +7,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 
 - Builtin sources, `require("controlk.builtin")`, as `telescope.builtin` has pickers:
@@ -24,6 +26,15 @@ a feature or a breaking change is a minor version, a fix is a patch.
 - A controlk config given to `telescope.setup()` is used even when controlk was loaded first (as
   lazy.nvim does when a config requires `controlk.builtin` inside Telescope's own config): it is
   taken when startup ends, so the `keymap` option and `:checkhealth` have it too.
+
+### Compatibility
+
+The release gate tests these pairs on Linux, macOS and Windows:
+
+- Neovim 0.10.4 and Telescope v0.1.9
+- Neovim 0.10.4 and Telescope v0.2.0
+- Neovim 0.11.7 and Telescope v0.2.2
+- Neovim 0.12.6 and Telescope master (`1e1bab7`)
 
 ## [0.1.0] - 2026-11-24
 
