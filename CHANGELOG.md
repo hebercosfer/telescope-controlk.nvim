@@ -19,6 +19,12 @@ a feature or a breaking change is a minor version, a fix is a patch.
 - `on_select(value, item)` on a source runs after Enter acted on one of its rows; `help` names
   the help section Enter opens on its hints. `get` and `set` receive the locator's `ctx`.
 
+### Fixed
+
+- A controlk config given to `telescope.setup()` is used even when controlk was loaded first (as
+  lazy.nvim does when a config requires `controlk.builtin` inside Telescope's own config):
+  `:Telescope controlk` takes it when it opens.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added
