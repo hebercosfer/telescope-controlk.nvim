@@ -978,6 +978,10 @@ local function config_session()
             end,
           },
           pv = value_source("pv", "controlk_pv", true),
+          th = require("controlk.builtin").colorscheme({ prefix = "th", enable_preview = true }),
+          ftp = require("controlk.builtin").filetypes({ prefix = "ftp", enable_preview = true }),
+          km = require("controlk.builtin").keymaps({ prefix = "km" }),
+          hl = require("controlk.builtin").highlights({ prefix = "hl" }),
           ff = require("controlk.builtin").find_files({
             prefix = "ff",
             cwd = FIX .. "/proj/src",
@@ -1233,6 +1237,58 @@ local function config_session()
     vim.fs.normalize(opened) == vim.fs.normalize(FIX .. "/proj/src/main.cpp"),
     opened
   )
+
+  vim.cmd.colorscheme("default")
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "th ")
+  move(prompt)
+  local previewed = vim.g.colors_name
+  close(prompt)
+  check(
+    "colorscheme previews and Esc restores",
+    previewed ~= "default" and vim.g.colors_name == "default",
+    ("%s, then %s"):format(tostring(previewed), tostring(vim.g.colors_name))
+  )
+
+  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
+    vim.cmd.edit(pv_origin)
+  end
+  local origin_buf = vim.api.nvim_get_current_buf()
+  local before_ft = vim.bo[origin_buf].filetype
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "ftp ")
+  move(prompt)
+  local during_ft = vim.bo[origin_buf].filetype
+  close(prompt)
+  check(
+    "filetypes restores the origin buffer's filetype",
+    during_ft ~= before_ft and vim.bo[origin_buf].filetype == before_ft,
+    ("%s, %s, then %s"):format(before_ft, during_ft, vim.bo[origin_buf].filetype)
+  )
+
+  vim.g.ck_map = nil
+  vim.keymap.set("n", "<leader>zq", function()
+    vim.g.ck_map = 1
+  end, { desc = "controlk test map" })
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "km controlk test map")
+  -- Each picker Telescope opens queues an "A" to enter insert mode; headless, nothing reads
+  -- them, so they pile up ahead of the mapping's keys. Drop them first.
+  while vim.fn.getcharstr(0) ~= "" do
+  end
+  actions.select_default(prompt)
+  wait(100)
+  -- The mapping's keys are fed as typeahead: run them now.
+  vim.api.nvim_feedkeys("", "x", false)
+  vim.keymap.del("n", "<leader>zq")
+  check("keymaps feeds the selected mapping", vim.g.ck_map == 1, tostring(vim.g.ck_map))
+
+  vim.v.errmsg = ""
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "hl Normal")
+  actions.select_default(prompt)
+  wait(100)
+  check("highlights runs :highlight", vim.v.errmsg == "", vim.v.errmsg)
 
   say("== Enter with nothing to act on opens the help")
   -- Types text, presses Enter through Telescope's real action, and returns the help tag under

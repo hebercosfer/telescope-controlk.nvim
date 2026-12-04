@@ -252,4 +252,193 @@ at_cursor(
   end
 )
 
+--- Rows for every candidate of a Vim completion type, or a hint when it cannot complete.
+local function completion_rows(kind, tag, row)
+  local ok, names = pcall(vim.fn.getcompletion, "", kind)
+  if not ok then
+    return { util.hint(("cannot complete %s: %s"):format(kind, tostring(names)), tag) }
+  end
+  local items = {}
+  for _, name in ipairs(names) do
+    table.insert(items, row(name))
+  end
+  return items
+end
+
+--- Whether every file of colorscheme `name` comes with Neovim ($VIMRUNTIME/colors).
+local function shipped(name)
+  local runtime = vim.fs.normalize(vim.env.VIMRUNTIME or "")
+  local found = vim.api.nvim_get_runtime_file("colors/" .. name .. ".*", true)
+  if #found == 0 then
+    return false
+  end
+  for _, file in ipairs(found) do
+    if vim.fs.normalize(file):sub(1, #runtime) ~= runtime then
+      return false
+    end
+  end
+  return true
+end
+
+--- The colorschemes `:colorscheme` completes. With `enable_preview`, each one shows as the
+--- selection moves; Esc puts the theme and 'background' back. `on_select` gets the name.
+---@param opts table|nil
+---@return table source
+function M.colorscheme(opts)
+  opts = check("colorscheme", opts, { enable_preview = "boolean", ignore_builtins = "boolean" })
+  local key = cache_key("colorscheme")
+  local tag = opts.tag or "theme"
+  return source("colorscheme", opts, { title = "Colorschemes", tag = "theme" }, {
+    enable_preview = opts.enable_preview == true,
+    items = function(_, ctx, done)
+      util.memo(ctx, key, function(finish)
+        finish(completion_rows("color", tag, function(name)
+          return { text = name, value = { name = name } }
+        end))
+      end, function(items)
+        if opts.ignore_builtins then
+          items = vim.tbl_filter(function(item)
+            return item.hint or not shipped(item.text)
+          end, items)
+        end
+        done(items)
+      end)
+    end,
+    -- The theme and 'background'. A row's value has no background, so a preview leaves it to
+    -- the theme; the saved value puts it back.
+    get = function()
+      return { name = vim.g.colors_name or "default", background = vim.o.background }
+    end,
+    set = function(value)
+      vim.cmd.colorscheme(value.name)
+      if value.background then
+        vim.o.background = value.background
+      end
+    end,
+    on_select = opts.on_select and function(value, item)
+      opts.on_select(value.name, item)
+    end,
+  })
+end
+
+--- The filetypes `:setfiletype` completes. Enter sets the filetype of the buffer the locator was
+--- opened from; with `enable_preview`, it is set as the selection moves.
+---@param opts table|nil
+---@return table source
+function M.filetypes(opts)
+  opts = check("filetypes", opts, { enable_preview = "boolean" })
+  local key = cache_key("filetypes")
+  return source("filetypes", opts, { title = "Filetypes", tag = "ft" }, {
+    enable_preview = opts.enable_preview == true,
+    items = function(_, ctx, done)
+      util.memo(ctx, key, function(finish)
+        finish(completion_rows("filetype", opts.tag or "ft", function(name)
+          return { text = name }
+        end))
+      end, done)
+    end,
+    get = function(ctx)
+      return vim.bo[ctx.origin_buf].filetype
+    end,
+    set = function(value, ctx)
+      vim.bo[ctx.origin_buf].filetype = value
+    end,
+  })
+end
+
+--- The highlight groups. Enter shows a group's definition (`:highlight <name>`).
+---@param opts table|nil
+---@return table source
+function M.highlights(opts)
+  opts = check("highlights", opts, {})
+  local key = cache_key("highlights")
+  return source("highlights", opts, { title = "Highlight groups", tag = "hl" }, {
+    items = function(_, ctx, done)
+      util.memo(ctx, key, function(finish)
+        finish(completion_rows("highlight", opts.tag or "hl", function(name)
+          return {
+            text = name,
+            run = function()
+              vim.cmd.highlight(name)
+            end,
+          }
+        end))
+      end, done)
+    end,
+  })
+end
+
+--- The normal-mode mappings, global and of the buffer the locator was opened from. Enter runs
+--- the mapping: its keys are fed, remapped, after the locator has closed.
+---@param opts table|nil
+---@return table source
+function M.keymaps(opts)
+  opts = check("keymaps", opts, {})
+  local key = cache_key("keymaps")
+  return source("keymaps", opts, { title = "Normal-mode mappings", tag = "map" }, {
+    items = function(_, ctx, done)
+      util.memo(ctx, key, function(finish)
+        local maps = vim.api.nvim_get_keymap("n")
+        if vim.api.nvim_buf_is_valid(ctx.origin_buf) then
+          vim.list_extend(maps, vim.api.nvim_buf_get_keymap(ctx.origin_buf, "n"))
+        end
+        local items = {}
+        for _, map in ipairs(maps) do
+          local lhs = map.lhs
+          table.insert(items, {
+            text = lhs,
+            detail = map.desc or map.rhs or "",
+            value = lhs,
+            -- As typed ("t"), as Telescope's keymaps picker feeds them: they run once the
+            -- locator has closed and Neovim is back in normal mode.
+            run = function()
+              local keys = vim.api.nvim_replace_termcodes(lhs, true, false, true)
+              vim.api.nvim_feedkeys(keys, "t", true)
+            end,
+          })
+        end
+        finish(items)
+      end, done)
+    end,
+  })
+end
+
+--- Any Vim completion type whose candidates are all listed for an empty pattern (`option`,
+--- `command`, `event`…). Needs `run(value, item)`, or `get` and `set`.
+---@param kind string
+---@param opts table|nil
+---@return table source
+function M.completion(kind, opts)
+  if type(kind) ~= "string" then
+    error("controlk.builtin.completion: kind must be a string", 2)
+  end
+  opts = check("completion", opts, {
+    run = "function",
+    get = "function",
+    set = "function",
+    enable_preview = "boolean",
+  })
+  if not opts.run and not (opts.get and opts.set) then
+    error("controlk.builtin.completion: needs run, or get and set", 2)
+  end
+  local key = cache_key("completion")
+  return source("completion", opts, { title = "Completion: " .. kind, tag = kind }, {
+    enable_preview = opts.enable_preview == true,
+    get = opts.get,
+    set = opts.set,
+    items = function(_, ctx, done)
+      util.memo(ctx, key, function(finish)
+        finish(completion_rows(kind, opts.tag or kind, function(name)
+          return {
+            text = name,
+            run = opts.run and function(item)
+              opts.run(name, item)
+            end,
+          }
+        end))
+      end, done)
+    end,
+  })
+end
+
 return M
