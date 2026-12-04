@@ -550,6 +550,72 @@ local function lsp_and_cmake()
   check("the document's own symbols still need an attached server", rows[1] and rows[1].value.hint)
   close(prompt)
 
+  say("== builtin LSP sources (origin: proj/src/main.cpp)")
+  local builtin = require("controlk.builtin")
+  require("controlk").setup({
+    sources = {
+      gd = builtin.lsp_definitions({ prefix = "gd" }),
+      gr = builtin.lsp_references({ prefix = "gr" }),
+    },
+  })
+  local main_cpp = FIX .. "/proj/src/main.cpp"
+  vim.cmd.edit(main_cpp)
+  local clangd = vim.lsp.get_clients({ name = "clangd" })[1]
+  if clangd then
+    vim.lsp.buf_attach_client(0, clangd.id)
+  end
+  vim.wait(5000, function()
+    return #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/definition" }) > 0
+  end, 50)
+  -- `ui::Widget w;`: the cursor on Widget.
+  vim.api.nvim_win_set_cursor(0, { 6, 8 })
+  picker, prompt = open_picker(main_cpp)
+  rows = type_text(picker, prompt, "gd ")
+  local def_row = rows[1] and rows[1].value
+  actions.select_default(prompt)
+  vim.wait(300, function()
+    return vim.api.nvim_buf_get_name(0):match("widget%.h$") ~= nil
+  end, 20)
+  check(
+    "lsp_definitions lists Widget's definition and Enter jumps there",
+    def_row ~= nil
+      and not def_row.hint
+      and vim.api.nvim_buf_get_name(0):match("widget%.h$") ~= nil
+      and vim.api.nvim_get_current_line():find("Widget", 1, true) ~= nil,
+    ("%s -> %s:%s"):format(
+      def_row and def_row.detail or "no row",
+      vim.api.nvim_buf_get_name(0),
+      vim.api.nvim_get_current_line()
+    )
+  )
+  -- `w.repaint();`: declared in widget.h, defined in widget.cpp, called here.
+  vim.cmd.edit(main_cpp)
+  vim.api.nvim_win_set_cursor(0, { 7, 6 })
+  picker, prompt = open_picker(main_cpp)
+  local all_refs = type_text(picker, prompt, "gr ")
+  local cpp_refs = type_text(picker, prompt, "gr widget.cpp")
+  local only_cpp = #cpp_refs > 0
+  for _, r in ipairs(cpp_refs) do
+    only_cpp = only_cpp and (r.value.detail or ""):find("widget.cpp", 1, true) ~= nil
+  end
+  close(prompt)
+  check(
+    "lsp_references lists more than one row and narrows when typed",
+    #all_refs > 1 and #cpp_refs < #all_refs and only_cpp,
+    ("%d rows, %d for widget.cpp"):format(#all_refs, #cpp_refs)
+  )
+  picker, prompt = open_picker(FIX .. "/proj/notes.txt")
+  rows = type_text(picker, prompt, "gd ")
+  close(prompt)
+  check(
+    "an LSP builtin with no server shows the hint",
+    rows[1] ~= nil
+      and rows[1].value.hint
+      and rows[1].value.text:find("textDocument/definition", 1, true) ~= nil,
+    rows[1] and rows[1].value.text
+  )
+  require("controlk").setup({})
+
   vim.cmd.cd(FIX .. "/cmake_proj")
   say("== CMake (origin: cmake_proj/src/main.cpp)")
   picker, prompt = open_picker(FIX .. "/cmake_proj/src/main.cpp")

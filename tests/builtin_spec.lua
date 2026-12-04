@@ -160,3 +160,41 @@ describe("builtin file sources", function()
     end
   end)
 end)
+
+describe("builtin LSP sources", function()
+  local names = {
+    lsp_definitions = "def",
+    lsp_implementations = "impl",
+    lsp_type_definitions = "type",
+    lsp_references = "ref",
+  }
+
+  it("check their options", function()
+    assert.is_true(pcall(builtin.lsp_references, { include_declaration = false }))
+    local ok, err = pcall(builtin.lsp_references, { include_declaration = "no" })
+    assert.is_false(ok)
+    assert.is_truthy(err:find("include_declaration must be boolean", 1, true), err)
+    ok, err = pcall(builtin.lsp_definitions, { include_declaration = true })
+    assert.is_false(ok)
+    assert.is_truthy(err:find("unknown option 'include_declaration'", 1, true), err)
+  end)
+
+  it("set help and tag", function()
+    for name, tag in pairs(names) do
+      local src = builtin[name]({})
+      assert.are.equal("controlk-builtin-" .. name, src.help)
+      assert.are.equal(tag, src.tag)
+    end
+  end)
+
+  it("show a hint when no server is attached", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    local ctx = new_ctx("/tmp")
+    ctx.origin_buf = buf
+    local items = rows(builtin.lsp_definitions({}), ctx)
+    assert.are.equal(1, #items)
+    assert.is_true(items[1].hint)
+    assert.is_truthy(items[1].text:find("textDocument/definition", 1, true), items[1].text)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)
