@@ -118,8 +118,15 @@ local function settle(picker, empty)
   end, 25)
 end
 
+-- Whether the current buffer is `path`. Compared normalized: on Windows a buffer Neovim created
+-- itself (locations_to_items does, for each file it reads) is named with backslashes, and
+-- `:edit` on a file that is already current reloads it, which detaches its language servers.
+local function is_current(path)
+  return vim.fs.normalize(vim.api.nvim_buf_get_name(0)) == vim.fs.normalize(path)
+end
+
 local function open_picker(origin, opts)
-  if vim.api.nvim_buf_get_name(0) ~= origin then
+  if not is_current(origin) then
     vim.cmd.edit(origin)
   end
   require("controlk").open(opts or {})
@@ -1267,7 +1274,7 @@ local function config_session()
     ("%s, then %s"):format(tostring(previewed), tostring(vim.g.colors_name))
   )
 
-  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
+  if not is_current(pv_origin) then
     vim.cmd.edit(pv_origin)
   end
   local origin_buf = vim.api.nvim_get_current_buf()
@@ -1463,7 +1470,7 @@ local function config_session()
       ~= nil,
     vim.inspect(vim.fn.maparg("<leader>j", "n", false, true).rhs)
   )
-  if vim.api.nvim_buf_get_name(0) ~= pv_origin then
+  if not is_current(pv_origin) then
     vim.cmd.edit(pv_origin)
   end
   vim.cmd("Telescope controlk")
@@ -1501,7 +1508,7 @@ local function config_session()
   say("== styles")
   -- Opens the locator with picker options, and returns the picker's layout strategy.
   local function layout_of(opts)
-    if vim.api.nvim_buf_get_name(0) ~= FIX .. "/proj/src/widget.h" then
+    if not is_current(FIX .. "/proj/src/widget.h") then
       vim.cmd.edit(FIX .. "/proj/src/widget.h")
     end
     require("controlk").open(opts or {})
