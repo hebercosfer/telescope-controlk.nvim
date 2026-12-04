@@ -560,9 +560,9 @@ local function lsp_and_cmake()
   })
   local main_cpp = FIX .. "/proj/src/main.cpp"
   vim.cmd.edit(main_cpp)
-  local clangd = vim.lsp.get_clients({ name = "clangd" })[1]
-  if clangd then
-    vim.lsp.buf_attach_client(0, clangd.id)
+  local project_clangd = vim.lsp.get_clients({ name = "clangd" })[1]
+  if project_clangd then
+    vim.lsp.buf_attach_client(0, project_clangd.id)
   end
   vim.wait(5000, function()
     return #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/definition" }) > 0
