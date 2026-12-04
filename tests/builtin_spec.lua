@@ -300,3 +300,31 @@ describe("builtin Vim-list sources", function()
     )
   end)
 end)
+
+describe("builtin help", function()
+  it("has a section for every builtin", function()
+    local names = {
+      "find_files",
+      "oldfiles",
+      "git_files",
+      "lsp_definitions",
+      "lsp_implementations",
+      "lsp_type_definitions",
+      "lsp_references",
+      "colorscheme",
+      "filetypes",
+      "highlights",
+      "keymaps",
+      "completion",
+    }
+    vim.cmd.helptags(vim.fn.getcwd() .. "/doc")
+    for _, name in ipairs(names) do
+      local tag = "controlk-builtin-" .. name
+      assert.is_true(vim.tbl_contains(vim.fn.getcompletion(tag, "help"), tag), tag)
+      assert.are.equal("function", type(builtin[name]), name)
+    end
+    assert.is_true(
+      vim.tbl_contains(vim.fn.getcompletion("controlk-builtin", "help"), "controlk-builtin")
+    )
+  end)
+end)

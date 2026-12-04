@@ -9,9 +9,15 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Added
 
+- Builtin sources, `require("controlk.builtin")`, as `telescope.builtin` has pickers:
+  `find_files`, `oldfiles`, `git_files`, `lsp_definitions`, `lsp_implementations`,
+  `lsp_type_definitions`, `lsp_references`, `colorscheme`, `filetypes`, `highlights`, `keymaps`
+  and `completion`. Each takes options and returns a source for `sources`.
 - Sources that set a value (`get`, `set`, `enable_preview`): the selected row's value is shown
-  as you move, Esc or leaving the source restores it, and Enter keeps it. A colorscheme source
-  previews each theme.
+  as you move, Esc or leaving the source restores it, and Enter keeps it.
+  `builtin.colorscheme({ enable_preview = true })` previews each theme.
+- `on_select(value, item)` on a source runs after Enter acted on one of its rows; `help` names
+  the help section Enter opens on its hints. `get` and `set` receive the locator's `ctx`.
 
 ## [0.1.0] - 2026-11-24
 

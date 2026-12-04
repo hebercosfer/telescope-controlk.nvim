@@ -19,6 +19,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/cutie.lua`: geometry of the cutie style, pure Lua (`picker.lua` applies it).
 - `lua/controlk/preview.lua`: the saved value of a get/set source, pure Lua (`picker.lua` feeds it
   the selection).
+- `lua/controlk/builtin.lua`: builtin sources (`find_files`, `lsp_definitions`, `colorscheme`…),
+  functions of options that return a source, as `telescope.builtin` returns pickers.
 - `lua/controlk/sources/*.lua`: one module per source. `sources/init.lua` is the registry.
 - `tests/`: unit tests (plenary busted). `tests/integration/run.lua`: picker harness and fixtures.
 
@@ -29,7 +31,9 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - A source has one contract: `items(query, ctx, done)`. Items are plain tables: `text`, `detail`,
   `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `pinned`,
   `value`; controlk sets `source` (the source id). A source must not assume a UI.
-- A source that sets a value also gives `get`, `set` and optionally `enable_preview`. `get()` is
+- Source fields besides `items`: `prefix`, `title`, `tag`, `on_select(value, item)` (after Enter
+  acted), `help` (the tag Enter opens on a hint).
+- A source that sets a value also gives `get`, `set` and optionally `enable_preview`. `get(ctx)` is
   read once per activation (prefix typed, open, resume) and is the value restored (`set(saved)`)
   on leaving the source, on an empty selection and on any close without Enter; Enter sets the
   row's value (`value` or `text`). `preview.lua` keeps the saved value; `item.source` finds it.
@@ -59,8 +63,8 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 203/203; LSP+CMake 77/77;
-config 45/45; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
+Both must pass before a commit. The last recorded results: unit 231/231; LSP+CMake 80/80;
+config 53/53; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
 
