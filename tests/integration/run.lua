@@ -297,6 +297,26 @@ local function cutie_checks()
 end
 
 -- ------------------------------------------------------------------ LSP + CMake
+local function clangd_probe(where)
+  local all = vim.lsp.get_clients({ name = "clangd" })
+  local parts = {}
+  for _, c in ipairs(all) do
+    table.insert(parts, ("id %d bufs=%d"):format(c.id, vim.tbl_count(c.attached_buffers or {})))
+  end
+  say(("DEBUG clangd at %s: %d client(s) %s"):format(where, #all, table.concat(parts, "; ")))
+end
+vim.api.nvim_create_autocmd("LspDetach", {
+  callback = function(args)
+    local c = vim.lsp.get_client_by_id(args.data.client_id)
+    say(
+      ("DEBUG LspDetach %s from %s"):format(
+        c and c.name or "?",
+        vim.api.nvim_buf_get_name(args.buf)
+      )
+    )
+  end,
+})
+
 local function lsp_and_cmake()
   vim.cmd("runtime plugin/telescope.lua")
   vim.cmd.cd(FIX .. "/proj")
@@ -550,6 +570,7 @@ local function lsp_and_cmake()
   check("the document's own symbols still need an attached server", rows[1] and rows[1].value.hint)
   close(prompt)
 
+  clangd_probe("before builtin LSP")
   say("== builtin LSP sources (origin: proj/src/main.cpp)")
   local builtin = require("controlk.builtin")
   require("controlk").setup({
@@ -588,6 +609,7 @@ local function lsp_and_cmake()
       vim.api.nvim_get_current_line()
     )
   )
+  clangd_probe("after gd")
   -- `w.repaint();`: declared in widget.h, defined in widget.cpp, called here.
   vim.cmd.edit(main_cpp)
   vim.api.nvim_win_set_cursor(0, { 7, 6 })
@@ -604,6 +626,7 @@ local function lsp_and_cmake()
     #all_refs > 1 and #cpp_refs < #all_refs and only_cpp,
     ("%d rows, %d for widget.cpp"):format(#all_refs, #cpp_refs)
   )
+  clangd_probe("after gr")
   picker, prompt = open_picker(FIX .. "/proj/notes.txt")
   rows = type_text(picker, prompt, "gd ")
   close(prompt)
@@ -616,6 +639,7 @@ local function lsp_and_cmake()
   )
   require("controlk").setup({})
 
+  clangd_probe("after builtin LSP")
   vim.cmd.cd(FIX .. "/cmake_proj")
   say("== CMake (origin: cmake_proj/src/main.cpp)")
   picker, prompt = open_picker(FIX .. "/cmake_proj/src/main.cpp")
@@ -722,6 +746,7 @@ local function lsp_and_cmake()
   end
   wipe_terminals()
 
+  clangd_probe("before Enter acts")
   say("== Enter acts (:, ', w, !, =, r)")
   -- Opens the locator, types text, selects the first row with `tag` and presses Enter through
   -- Telescope's real select action.
@@ -850,6 +875,7 @@ local function lsp_and_cmake()
       return #vim.lsp.get_clients({ bufnr = 0, name = "clangd" }) > 0
     end, 50)
   end
+  clangd_probe("before r")
   local rp, rb = open_picker(origin)
   local refs = type_text(rp, rb, "r Widget")
   local files = {}
