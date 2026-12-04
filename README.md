@@ -105,6 +105,36 @@ searches the project. The longest matching prefix wins, so `cm` never triggers `
 Symbol sources need at least one character: language servers cap an empty query (clangd returns
 100 results, mostly from the standard library), so the picker asks you to type instead.
 
+### Builtin sources
+
+`require("controlk.builtin")` holds sources ready to use, as Telescope's `telescope.builtin` holds
+pickers: give each a prefix and its options. One builtin can serve several prefixes.
+
+```lua
+local builtin = require("controlk.builtin")
+-- in extensions.controlk:
+sources = {
+  nvim_config = builtin.find_files({ prefix = "nc", cwd = vim.fn.stdpath("config") }),
+  nvim_plugins = builtin.find_files({ prefix = "np", cwd = vim.fn.stdpath("data") .. "/lazy" }),
+  colorschemes = builtin.colorscheme({ prefix = "th", enable_preview = true }),
+  definitions = builtin.lsp_definitions({ prefix = "gd" }),
+  implementations = builtin.lsp_implementations({ prefix = "gi" }),
+},
+```
+
+| Builtin | Lists | Enter |
+|---|---|---|
+| `find_files` | files under `cwd`, as `find_command` prints them (rg by default) | opens |
+| `oldfiles`, `git_files` | recent files; the files git tracks | opens |
+| `lsp_definitions`, `lsp_implementations`, `lsp_type_definitions`, `lsp_references` | what the server gives at the cursor | jumps |
+| `colorscheme` | colorschemes; `enable_preview` shows each as you move | applies |
+| `filetypes` | filetypes; `enable_preview` too | sets the buffer's |
+| `highlights`, `keymaps` | highlight groups; normal-mode mappings | shows; runs |
+| `completion(kind)` | any Vim completion type, such as `option` | your `run`, or `set` |
+
+Every builtin also takes `title`, `tag` and `on_select(value, item)`, called after Enter acted, for
+example to save the colorscheme you picked. `:h controlk-builtin` describes each one.
+
 ### Your own sources
 
 The `sources` option adds sources with their own prefix. They show in the `?` list and in prefix

@@ -277,6 +277,10 @@ CTest tests (`ct`)                                *controlk-source-cmake_tests*
 ------------------------------------------------------------------------------
 Your own sources                                         *controlk-custom-sources*
 
+Most sources need no code: a builtin (|controlk-builtin|) lists files, LSP
+locations, colorschemes and more from a few options. Write one yourself for
+anything else.
+
 The `sources` option adds sources of your own, keyed by an id. Each one shows
 in the `?` list and in prefix suggestions like a built-in source.
 >lua
@@ -286,9 +290,11 @@ in the `?` list and in prefix suggestions like a built-in source.
         title = "TODO comments", -- optional; shown in the `?` list, default: the id
         tag = "todo",            -- optional; the tag column, default: the id
         items = function(query, ctx, done) ... end, -- required
-        get = function() ... end,  -- optional; see |controlk-get-set|
-        set = function(value) ... end,
+        get = function(ctx) ... end, -- optional; see |controlk-get-set|
+        set = function(value, ctx) ... end,
         enable_preview = false,    -- optional: preview the selection
+        on_select = function(value, item) ... end, -- optional: after Enter
+        help = "my-help-tag",      -- optional: what Enter on a hint opens
       },
     }
 <
@@ -332,7 +338,9 @@ An item is a plain table. Every field is optional except `text`:
                                                         *controlk-get-set*
 A source that picks a value for a setting (a colorscheme, a filetype,
 'background') gives `get` and `set`, together. `get()` returns the setting's
-value; `set(value)` puts a value in place. A row's value is its `value`, or
+value; `set(value)` puts a value in place. Both also receive the locator's
+`ctx` as their last argument: while the locator is open, the current buffer is
+its prompt, and `ctx.origin_buf` is the one it was opened from. A row's value is its `value`, or
 its `text` when it has none. With `enable_preview = true`, the value of the
 selected row is set as the selection moves, as Telescope's `enable_preview`
 does for its colorscheme picker. Without it (the default), `set` runs on
@@ -411,6 +419,148 @@ glob (`g foo  *.lua`):
       end)
     end,
 <
+Builtin sources                                             *controlk-builtin*
+
+`require("controlk.builtin")` holds sources ready to use, as Telescope's
+`telescope.builtin` holds pickers. Each is a function that takes options and
+returns a source: put it in `sources` under an id, and give it a prefix. One
+builtin can be used twice with different options.
+>lua
+    local builtin = require("controlk.builtin")
+    require("telescope").setup({
+      extensions = {
+        controlk = {
+          sources = {
+            nvim_config = builtin.find_files({ prefix = "nc",
+              title = "Neovim config files",
+              cwd = vim.fn.stdpath("config") }),
+            nvim_plugins = builtin.find_files({ prefix = "np",
+              cwd = vim.fn.stdpath("data") .. "/lazy" }),
+            colorschemes = builtin.colorscheme({ prefix = "th",
+              enable_preview = true }),
+            definitions = builtin.lsp_definitions({ prefix = "gd" }),
+            implementations = builtin.lsp_implementations({ prefix = "gi" }),
+          },
+        },
+      },
+    })
+<
+Every builtin takes these options, besides its own:
+
+  `prefix`      the prefix that selects it
+  `title`       shown in the `?` list; each builtin has a default
+  `tag`         the tag column; each builtin has a default
+  `on_select`   function(value, item), called after Enter has acted on a row:
+                the theme applied, the file opened, the jump made. Never on
+                a preview, Esc, or leaving the source.
+
+An unknown option, or one of the wrong type, is an error when the builtin is
+called, so a typo shows at startup. Lists are built once per session of the
+locator, and what is typed after the prefix narrows them by fuzzy match. Enter
+on a hint, or on an empty list, opens the builtin's section below.
+
+Example: save the colorscheme when Enter picks it.
+>lua
+    colorschemes = builtin.colorscheme({ prefix = "th", enable_preview = true,
+      on_select = function(name) vim.g.my_colorscheme = name end }),
+<
+                                                 *controlk-builtin-find_files*
+find_files({opts})
+    Files under a folder. Enter opens the file. Value: its absolute path.
+
+    `cwd`           the folder: a path (`~` works), or function(ctx) that
+                    returns one; default: the project root
+    `find_command`  a command, as a list, that prints one path per line;
+                    default: `rg --files`, or `git ls-files` without rg
+    `hidden`        list hidden files (rg); default false
+    `no_ignore`     list what .gitignore names (rg); default false
+
+    A folder that does not exist, or a command that fails, shows as a hint.
+
+                                                   *controlk-builtin-oldfiles*
+oldfiles({opts})
+    The files of |v:oldfiles| that still exist, under the project root shown
+    relative to it. Enter opens the file. Value: its absolute path.
+
+    `cwd_only`      only files under the project root; default false
+
+                                                  *controlk-builtin-git_files*
+git_files({opts})
+    The files git tracks. Enter opens the file. Value: its absolute path.
+
+    `cwd`           the folder: a path or function(ctx); default: the root
+    `show_untracked` add files git does not track nor ignore; default false
+
+    Outside a git work tree, a hint says so.
+
+                                            *controlk-builtin-lsp_definitions*
+                                        *controlk-builtin-lsp_implementations*
+                                       *controlk-builtin-lsp_type_definitions*
+                                             *controlk-builtin-lsp_references*
+lsp_definitions({opts}), lsp_implementations({opts}),
+lsp_type_definitions({opts}), lsp_references({opts})
+    The locations a language server gives for the symbol under the cursor of
+    the window the locator was opened from. A row shows the line, then
+    `file:line:col`. Enter jumps there. Value: "path:line:col".
+
+    `include_declaration`  (lsp_references) list the declaration too;
+                           default true
+
+    With no attached server that supports the request, or nothing found, a
+    hint says so. Unlike `r`, which takes a symbol's name, these use the
+    cursor.
+
+                                                *controlk-builtin-colorscheme*
+colorscheme({opts})
+    The colorschemes |:colorscheme| completes, the active one labelled
+    "current". Enter applies the theme. Value given to `on_select`: the
+    theme's name.
+
+    `enable_preview`   show each theme as the selection moves; Esc, or
+                       leaving the source, puts the theme and 'background'
+                       back. Default false
+    `ignore_builtins`  hide the colorschemes Neovim ships; default false
+
+                                                  *controlk-builtin-filetypes*
+filetypes({opts})
+    The filetypes |:setfiletype| completes, the origin buffer's labelled
+    "current". Enter sets the filetype of the buffer the locator was opened
+    from. Value: the filetype.
+
+    `enable_preview`   set it as the selection moves, and back on Esc;
+                       default false. Each preview runs that filetype's
+                       FileType autocommands.
+
+                                                 *controlk-builtin-highlights*
+highlights({opts})
+    The highlight groups. Enter shows the group's definition, as
+    `:highlight {name}` does. Value: the group's name.
+
+                                                    *controlk-builtin-keymaps*
+keymaps({opts})
+    The normal-mode mappings, global and of the buffer the locator was
+    opened from: the keys, then the description or what they map to. Enter
+    runs the mapping (its keys are fed as typed). Value: the keys.
+
+                                                 *controlk-builtin-completion*
+completion({kind}, {opts})
+    The candidates of a completion type of |getcompletion()| that lists all
+    of them for an empty pattern: "option", "command", "event", "augroup",
+    "compiler"... Types that complete a level at a time, like "file" or
+    "runtime", only give their first level. Needs `run`, or `get` and `set`.
+    Value: the candidate.
+
+    `run`              function(value, item), what Enter does
+    `get`, `set`       a setting to apply instead (|controlk-get-set|)
+    `enable_preview`   with `get` and `set`; default false
+
+    Example, toggle an option by name:
+>lua
+    options = builtin.completion("option", { prefix = "op",
+      run = function(name) vim.cmd("set " .. name .. "!") end }),
+<
+    An unknown type shows as a hint.
+
 ==============================================================================
 5. CMAKE                                                          *controlk-cmake*
 
