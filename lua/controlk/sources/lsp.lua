@@ -178,6 +178,57 @@ local function request(ctx, method, params, done)
   end
 end
 
+--- The locations `method` gives at the cursor of the window the locator was opened from
+--- (definition, implementation, references…), as rows, from every attached client that supports
+--- it. Position parameters are made per client, in its own position encoding. Rows are not
+--- passthrough: what is typed narrows them. Hints when no client supports the method, or when
+--- nothing is found.
+---@param ctx table
+---@param method string
+---@param extra table|nil merged into the parameters (references' `context`)
+---@param tag string
+---@param done fun(items: table[])
+function M.at_cursor(ctx, method, extra, tag, done)
+  local clients = vim.lsp.get_clients({ bufnr = ctx.origin_buf, method = method })
+  if #clients == 0 then
+    return done({ util.hint(("no LSP server attached here supports %s"):format(method), tag) })
+  end
+  local items, seen, waiting = {}, {}, #clients
+  for _, client in ipairs(clients) do
+    local params = vim.lsp.util.make_position_params(ctx.origin_win, client.offset_encoding)
+    params = vim.tbl_extend("force", params, extra or {})
+    client_request(client, method, params, function(err, result)
+      if not err and type(result) == "table" then
+        -- A Location, a list of them, or LocationLinks: locations_to_items takes them all.
+        local list = result.uri and { result } or result
+        for _, item in ipairs(vim.lsp.util.locations_to_items(list, client.offset_encoding)) do
+          local key = ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
+          if not seen[key] then
+            seen[key] = true
+            table.insert(items, {
+              text = vim.trim(item.text or ""),
+              -- With the column: two locations on one line would look the same.
+              detail = ("%s:%d:%d"):format(
+                vim.fn.fnamemodify(item.filename, ":~:."),
+                item.lnum,
+                item.col
+              ),
+              path = item.filename,
+              lnum = item.lnum,
+              col = item.col,
+              value = key,
+            })
+          end
+        end
+      end
+      waiting = waiting - 1
+      if waiting == 0 then
+        done(#items > 0 and items or { util.hint("nothing found under the cursor", tag) })
+      end
+    end, ctx.origin_buf)
+  end
+end
+
 --- A position's character offset as a byte column (0-based) in `line`.
 ---@param line string
 ---@param character integer offset in the server's position encoding

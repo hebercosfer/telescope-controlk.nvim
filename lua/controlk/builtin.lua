@@ -201,4 +201,55 @@ function M.git_files(opts)
   })
 end
 
+--- A builtin for an LSP request at the cursor: `method`, its tag and title, and the extra
+--- options it takes.
+local function at_cursor(name, method, tag, title, schema, extra)
+  M[name] = function(opts)
+    opts = check(name, opts, schema or {})
+    local key = cache_key(name)
+    return source(name, opts, { title = title, tag = tag }, {
+      items = function(_, ctx, done)
+        util.memo(ctx, key, function(finish)
+          require("controlk.sources.lsp").at_cursor(
+            ctx,
+            method,
+            extra and extra(opts),
+            opts.tag or tag,
+            vim.schedule_wrap(finish)
+          )
+        end, done)
+      end,
+    })
+  end
+end
+
+at_cursor(
+  "lsp_definitions",
+  "textDocument/definition",
+  "def",
+  "Definitions of the symbol under the cursor"
+)
+at_cursor(
+  "lsp_implementations",
+  "textDocument/implementation",
+  "impl",
+  "Implementations of the symbol under the cursor"
+)
+at_cursor(
+  "lsp_type_definitions",
+  "textDocument/typeDefinition",
+  "type",
+  "Type of the symbol under the cursor"
+)
+at_cursor(
+  "lsp_references",
+  "textDocument/references",
+  "ref",
+  "References to the symbol under the cursor",
+  { include_declaration = "boolean" },
+  function(opts)
+    return { context = { includeDeclaration = opts.include_declaration ~= false } }
+  end
+)
+
 return M
