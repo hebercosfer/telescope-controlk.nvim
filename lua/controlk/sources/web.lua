@@ -1,3 +1,6 @@
+-- vim.uri_encode is deprecated in 0.13; vim.uri.encode replaces it (vim.uri is new in 0.13).
+local uri_encode = vim.uri and vim.uri.encode or vim.uri_encode
+
 return {
   id = "web",
   title = "Web search",
@@ -7,7 +10,7 @@ return {
       return done({})
     end
 
-    local encoded = vim.uri_encode(query, "rfc3986")
+    local encoded = uri_encode(query, "rfc3986")
     local names = vim.tbl_keys(ctx.config.web.engines)
     table.sort(names)
 
