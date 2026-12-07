@@ -335,7 +335,6 @@ describe("builtin help", function()
       "keymaps",
       "completion",
     }
-    vim.cmd.helptags(vim.fn.getcwd() .. "/doc")
     for _, name in ipairs(names) do
       local tag = "controlk-builtin-" .. name
       assert.is_true(vim.tbl_contains(vim.fn.getcompletion(tag, "help"), tag), tag)
