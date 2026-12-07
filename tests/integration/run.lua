@@ -1425,7 +1425,14 @@ local function config_session()
 
   say("== checkhealth")
   vim.cmd("checkhealth controlk")
-  local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  -- Neovim 0.13 runs the checks as an async task and fills the buffer as each one finishes;
+  -- setting the "checkhealth" filetype is its last step, as it is in 0.10 to 0.12, which
+  -- finish before the command returns.
+  local health_buf = vim.api.nvim_get_current_buf()
+  vim.wait(15000, function()
+    return vim.bo[health_buf].filetype == "checkhealth"
+  end, 50)
+  local report = table.concat(vim.api.nvim_buf_get_lines(health_buf, 0, -1, false), "\n")
   check(
     ":checkhealth controlk runs and reports no error",
     report:find("controlk: Neovim and plugins", 1, true) ~= nil
