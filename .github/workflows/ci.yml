@@ -23,17 +23,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The floor: the first Telescope release whose minimum is Neovim 0.10.4.
-          - neovim: v0.10.4
-            telescope: { name: v0.2.0, ref: v0.2.0 }
-          # The newest 0.1.x release, on Neovim 0.10.
+          # Each Neovim line with a Telescope release of its time. The floor: the oldest
+          # supported Neovim with the newest 0.1.x release.
           - neovim: v0.10.4
             telescope: { name: v0.1.9, ref: v0.1.9 }
           - neovim: v0.11.7
+            telescope: { name: v0.2.0, ref: v0.2.0 }
+          - neovim: v0.12.7
             telescope: { name: v0.2.2, ref: v0.2.2 }
-          # The current pair: Telescope master, pinned to a commit that is moved by hand.
-          - neovim: v0.12.6
-            telescope: { name: master, ref: 1e1bab730218eaf97fce743be3f56e51075928ac }
+          # The newest pair, both floating: Neovim's newest release (stable) and Telescope
+          # master. Either can turn this leg red with no change in controlk.
+          - neovim: stable
+            telescope: { name: master, ref: master }
     uses: ./.github/workflows/test.yml
     with:
       os: ${{ inputs.os || 'ubuntu-latest' }}
