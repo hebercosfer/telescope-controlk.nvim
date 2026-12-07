@@ -1,6 +1,14 @@
 local lsp = require("controlk.sources.lsp")
 local SymbolKind = vim.lsp.protocol.SymbolKind
 
+-- vim.uri_from_fname is deprecated in 0.13; vim.uri.from_fname replaces it (new in 0.13).
+local function uri_from_fname(path)
+  if vim.uri then
+    return vim.uri.from_fname(path)
+  end
+  return vim.uri_from_fname(path)
+end
+
 describe("lsp symbol kinds", function()
   it("classes include classes, structs and enums, not methods", function()
     assert.is_true(lsp.kinds.classes[SymbolKind.Class])
@@ -159,7 +167,7 @@ describe("lsp symbol columns", function()
       name = "Widget",
       kind = vim.lsp.protocol.SymbolKind.Struct,
       location = {
-        uri = vim.uri_from_fname(path),
+        uri = uri_from_fname(path),
         range = { start = { line = 1, character = 15 }, ["end"] = { line = 1, character = 21 } },
       },
     }
@@ -180,7 +188,7 @@ end)
 describe("lsp references by name", function()
   local real = vim.lsp.get_clients
   local file = vim.fn.tempname() .. ".cpp"
-  local uri = vim.uri_from_fname(file)
+  local uri = uri_from_fname(file)
   local asked
   local function loc(line, character)
     return {
