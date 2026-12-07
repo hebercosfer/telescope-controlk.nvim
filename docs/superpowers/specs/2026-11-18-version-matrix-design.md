@@ -74,6 +74,14 @@ Telescope release built for it.
 | middle | v0.11.7 | v0.2.2 | Latest 0.11 patch with the latest Telescope tag. |
 | current | v0.12.6 | master at `1e1bab7` | What controlk is developed on. Pinned, so PRs do not move under us. |
 
+**Revised 2026-12-07, for 0.2.0** (the owner's decisions, after Neovim 0.12.7): each Neovim
+line with a Telescope release of its time, and the newest of both. The pairs are 0.10.4 with
+v0.1.9, 0.11.7 with v0.2.0, 0.12.7 with v0.2.2, and Neovim `stable` with Telescope `master`,
+both floating: the last leg follows each new Neovim release and every Telescope commit, so it
+is no longer reproducible and can turn red with no change in controlk. The floor pair above
+(0.10.4 with v0.2.0) is dropped: Telescope 0.2.x is no longer tested on Neovim 0.10. Nightly
+stays out of the gate.
+
 Plenary is pinned to one commit that passes all three legs. The builder chooses
 it and checks it on each. floating-claude.nvim uses `74b06c6`, which has not
 been run here.

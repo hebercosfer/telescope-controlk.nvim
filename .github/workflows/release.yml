@@ -61,10 +61,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         # The same pairs as ci.yml.
         pair:
-          - { neovim: v0.10.4, name: v0.2.0, ref: v0.2.0 }
           - { neovim: v0.10.4, name: v0.1.9, ref: v0.1.9 }
-          - { neovim: v0.11.7, name: v0.2.2, ref: v0.2.2 }
-          - { neovim: v0.12.6, name: master, ref: 1e1bab730218eaf97fce743be3f56e51075928ac }
+          - { neovim: v0.11.7, name: v0.2.0, ref: v0.2.0 }
+          - { neovim: v0.12.7, name: v0.2.2, ref: v0.2.2 }
+          - { neovim: stable, name: master, ref: master }
     uses: ./.github/workflows/test.yml
     with:
       os: ${{ matrix.os }}
@@ -94,7 +94,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         with:
           neovim: true
-          version: v0.12.6
+          version: v0.12.7
       # The help file must build its tags without an error (duplicate or malformed tags).
       - name: Doc check
         run: nvim --headless -u NONE -c "try | helptags doc | catch | cquit 1 | endtry" -c "qa"

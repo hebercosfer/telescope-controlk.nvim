@@ -1,7 +1,7 @@
 # controlk: agent context
 
 A Telescope locator modelled on Qt Creator's Locator (Ctrl+K). One picker; a prefix and a space
-selects a source. Lua, Neovim 0.10.4+ (CI: 0.10.4, 0.11.7, 0.12.6), telescope.nvim, plenary.nvim.
+selects a source. Lua, Neovim 0.10.4+ (CI: 0.10.4, 0.11.7, 0.12.7, stable), telescope.nvim, plenary.nvim.
 The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is in TASKS.md.
 
 ## Layout

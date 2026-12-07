@@ -21,9 +21,9 @@ CI tests these pairs on every change:
 | Neovim | Telescope |
 |---|---|
 | 0.10.4 | v0.1.9 |
-| 0.10.4 | v0.2.0 |
-| 0.11.7 | v0.2.2 |
-| 0.12.6 | master |
+| 0.11.7 | v0.2.0 |
+| 0.12.7 | v0.2.2 |
+| stable (the newest release) | master |
 
 ## Install
 
