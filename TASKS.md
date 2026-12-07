@@ -29,6 +29,15 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   otherwise. Telescope-specific, so it lives in `picker.lua`. Acceptance: harness checks that
   `c Widget` shows the badge and still searches classes, that the cursor stays where it was
   typed, and that deleting the space shows `c` again.
+- **T23. Builtin sources: the follow-ups from #36's review.** `oldfiles` reads `v:oldfiles`
+  and checks each file on disk on every keystroke; compute the list once per activation with
+  `util.memo`, as the other builtins do. `colorscheme` re-applies its `ignore_builtins` filter on
+  every keystroke; filter once, inside the memoized list. `util.memo` marks an entry ready only
+  when `compute` finishes, so a `cwd` function that raises, or a request that fails to send,
+  leaves that list empty until the locator is reopened; finish the entry with a hint instead.
+  Say plainly in the doc that the `filetypes` preview sets 'filetype', which runs the FileType
+  autocommands. Acceptance: unit specs for a raising `cwd` (a hint, then a working list once it
+  stops raising) and for `oldfiles` read once per activation; the existing tests pass.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
