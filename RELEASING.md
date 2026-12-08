@@ -23,8 +23,8 @@ pair, a breaking change or a dropped pair is a minor.
        git tag -a vX.Y.Z-rc.1 -m "controlk X.Y.Z, release candidate 1" <merge commit>
        git push origin vX.Y.Z-rc.1
 
-   `release.yml` runs the gate: the four pairs on ubuntu, macOS and Windows, lint, and the doc
-   check. When it passes, it publishes the candidate as a pre-release.
+   `release.yml` runs the gate: the four pairs on ubuntu and Windows, one pair (0.12.7 with
+   Telescope v0.2.2) on macOS, lint, and the doc check. When it passes, it publishes the candidate as a pre-release.
 4. Smoke test the candidate with a real configuration, and write the result in the pre-release
    notes:
    - Install the rc tag from a fresh clone.

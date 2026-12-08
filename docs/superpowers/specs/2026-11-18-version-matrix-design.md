@@ -205,7 +205,7 @@ the PR matrix widened to every OS, plus nightly.
 
 | Check | Legs | Blocks the release |
 |---|---|---|
-| The four pairs on each OS | 4 pairs × ubuntu, macos, windows = 12 | yes |
+| The four pairs on each OS | 4 pairs × ubuntu, windows + 1 macos = 9 (was 12, until 2026-12-08) | yes |
 | stylua check | 1 | yes |
 | Doc check | 1, once vimdoc exists (T6) | yes |
 | Manual smoke test | the maintainer, checklist below | yes |
@@ -291,5 +291,9 @@ tag stays.
 ### Decisions
 
 - Windows and macOS block the release.
+- Revised 2026-12-08 (the owner's decision): macOS runs one leg, 0.12.7 with Telescope v0.2.2.
+  It adds the OS, not a version, and GitHub's macOS runners are scarce: in the 0.2.0 cycle they
+  cancelled legs of two gate runs before any step ran (the job "was not acquired by Runner").
+  A release claims macOS on that one pair.
 - Nightly runs once a week in the scheduled job, not in the release gate.
 - The pre-1.0 Semver rules above.
