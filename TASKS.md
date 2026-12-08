@@ -53,6 +53,20 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   typed path (`src/`, `~/notes/`, `/etc/`), which `find_files` does not do. Acceptance: harness
   checks for a fuzzy hit several folders down with `f` and with no prefix, and for a number still
   jumping to its line.
+- **T25. CMake build folder, per project, for `cm`, `cmo` and `ct`.** `cmake.build_dir` is one
+  string for every project (absolute, or relative to the CMake root; `lua/controlk/cmake.lua`).
+  Without it, controlk looks only under the project root: `build*`, `cmake-build-*` and
+  `build/*`, the first with a `CMakeCache.txt`. A project that builds outside its tree, as the
+  owner's do, gets no `cm`, `cmo` or `ct`. `ct` takes its folder from the same place as `cm`
+  (`state.build_dir` after `load_model`, then `ctest --test-dir`), so one setting covers the
+  three; the owner wants it configurable for ctest too, and per project, not only in the global
+  config. To settle at the brainstorm: a function `build_dir(ctx)`, as `find_files` takes for
+  `cwd`; a per-project file, or CMake's own presets (`binaryDir` in `CMakePresets.json` or
+  `CMakeUserPresets.json`); or asking once and remembering the folder per project root. Two
+  places read the search by itself and must follow the setting: `find_root` picks the CMake root
+  by the build folders under it, and `:checkhealth` looks for `compile_commands.json` only under
+  the root. Acceptance: harness checks that `cm` lists targets and `ct` lists tests for a build
+  folder outside the project, set the new way, and that two projects get two folders.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
