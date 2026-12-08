@@ -89,6 +89,24 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   whether setting a title replaces the one above ("Locator"), which `change_title` appears to
   do and needs checking. Acceptance: harness checks that a row wider than the list shows its
   full name, that it follows the selection, and that it does so in the default and cutie styles.
+- **T27. Tab completes the input with the selected row.** In the file browser (`f`, and the
+  default view where it browses), Tab should bring the selected row's value into the input, as a
+  shell completes a name: with a folder selected, the input becomes that path with its slash and
+  the list shows what is inside; with a file selected, the input holds its name and nothing
+  opens. The owner wants this for browsing without fuzzy matching. It is what Enter does on a
+  folder today (`item.query`, `lua/controlk/picker.lua`), without the opening of files. Today
+  Tab is Telescope's default, which toggles the multi-selection and moves on; controlk uses no
+  multi-selection and sets no Tab mapping, so nothing is lost by taking it. Two paths already
+  write to the input and Tab can reuse both: a row with `prompt` (the `?` list, prefix
+  suggestions) replaces the whole input, and a row with `query` (a folder in `f`) replaces the
+  text after the prefix. To settle at the brainstorm: which sources get it (`f` and the default
+  view for sure; `:` and `lua`, whose rows are already what `<Tab>` offers on the command line;
+  the `?` rows; none for symbols and the like); what Tab does on a row with nothing to complete
+  (nothing, or move on as today's Tab does) and what `<S-Tab>` does; and how it works once files
+  are found fuzzily (T24), where a file's path from the project root is the natural value.
+  Acceptance: harness checks that Tab with a folder selected puts `src/` in the input and lists
+  its content, that with a file selected it puts the name in without opening it, and that Enter
+  still acts as before.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
