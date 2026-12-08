@@ -38,6 +38,16 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   Say plainly in the doc that the `filetypes` preview sets 'filetype', which runs the FileType
   autocommands. Acceptance: unit specs for a raising `cwd` (a hint, then a working list once it
   stops raising) and for `oldfiles` read once per activation; the existing tests pass.
+- **T24. Fuzzy file search for `f`.** `f` lists one directory and keeps the entries whose name
+  starts with what was typed (case-insensitive, `lua/controlk/sources/filesystem.lua`), so a name
+  has to be typed from its first letter, one folder at a time. The owner wants it to find files
+  as their `<leader>ff` does (`telescope.builtin.find_files`): fuzzy, across the tree, so
+  `f wdgt` finds `src/widget.h`. `p` already fuzzy-matches the project's files (`rg --files` from
+  the project root), so the point is what `f` adds. To settle first: does `f` keep browsing when
+  the text holds a slash (`src/`, `~/notes/`, `/etc/`) and go fuzzy otherwise; fuzzy from which
+  root (the project, the current file's folder, or the typed folder); and whether the default
+  view, which browses like `f` for text without a prefix, changes too. Acceptance: harness checks
+  for a fuzzy hit several folders down, and that browsing a typed path still works.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
