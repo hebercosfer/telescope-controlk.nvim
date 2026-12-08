@@ -58,13 +58,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         # The same pairs as ci.yml.
         pair:
           - { neovim: v0.10.4, name: v0.1.9, ref: v0.1.9 }
           - { neovim: v0.11.7, name: v0.2.0, ref: v0.2.0 }
           - { neovim: v0.12.7, name: v0.2.2, ref: v0.2.2 }
           - { neovim: stable, name: master, ref: master }
+        include:
+          # macOS runs one leg, not four: what it adds is the OS (paths, shell, terminal), which
+          # does not change with the Neovim or Telescope version, and GitHub's macOS runners
+          # are scarce enough to cancel jobs that wait too long for one. A pinned pair, so a
+          # re-run tests the same code.
+          - os: macos-latest
+            pair: { neovim: v0.12.7, name: v0.2.2, ref: v0.2.2 }
     uses: ./.github/workflows/test.yml
     with:
       os: ${{ matrix.os }}
