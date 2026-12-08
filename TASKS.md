@@ -73,6 +73,22 @@ Open work, roughly in order of value. Changes go on `feature/` or `bugfix/` bran
   by the build folders under it, and `:checkhealth` looks for `compile_commands.json` only under
   the root. Acceptance: harness checks that `cm` lists targets and `ct` lists tests for a build
   folder outside the project, set the new way, and that two projects get two folders.
+- **T26. Show the full name of the selected row.** A row longer than the list is wide is cut off
+  (`make_entry` in `lua/controlk/picker.lua` builds `tag  text  detail`, and the list window
+  clips it), so a long nested path or symbol name cannot be read, and with cutie's 60-column
+  list that happens often. The owner, who counts it a must for the next release, wants to see
+  the selected row in full: as the preview's title, or next to the input, at the bottom of the
+  prompt box. Telescope's window borders take a title at the bottom as well as at the top
+  (`border:change_title(title, pos)`, with pos `NW`, `N`, `NE`, `SW`, `S` or `SE`), so the prompt
+  box can carry it. The preview's title only helps while a preview is shown, and rows with no
+  file (prefixes, commands, web) and cutie with `cutie.preview = false` have none. To settle at
+  the brainstorm: where (the prompt box's bottom, the preview title, or both, with the first as
+  the fallback); what text (the whole `text` and `detail`, or the path relative to the project
+  root with the line and column for symbols); how a very long name is cut (from the left, to keep
+  the end that tells files apart); how to follow every selection move without flicker; and
+  whether setting a title replaces the one above ("Locator"), which `change_title` appears to
+  do and needs checking. Acceptance: harness checks that a row wider than the list shows its
+  full name, that it follows the selection, and that it does so in the default and cutie styles.
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
   maps `items(query, ctx, done)` to a Snacks `finder(opts, ctx)`. Acceptance: the prefixes work
   the same way, and the LSP session's counts match the Telescope run.
