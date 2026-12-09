@@ -16,6 +16,10 @@ a feature or a breaking change is a minor version, a fix is a patch.
 - `oldfiles` reads `v:oldfiles` and checks the files on the disk once each time the locator is
   opened, not on every keystroke, and `colorscheme` with `ignore_builtins` filters its list once
   too, so typing in both is faster.
+- `:Telescope resume` on a source with `get` and `set` shows the "current" label on the value an
+  Enter set, at once. Before, the label stayed on the earlier value until the first keystroke,
+  because Telescope paints the rows it cached; they are now refreshed once, with the selection
+  kept on its row.
 
 ## [0.2.0] - 2026-12-07
 
