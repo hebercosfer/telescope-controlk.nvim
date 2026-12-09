@@ -40,6 +40,22 @@ local function texts(items)
   return out
 end
 
+--- How many times `tbl[name]` is called while `fn` runs. Only the calls `match` accepts count
+--- (all of them without it). The original is back when it returns, whatever `fn` did.
+local function count_calls(tbl, name, fn, match)
+  local original, n = tbl[name], 0
+  tbl[name] = function(...)
+    if not match or match(...) then
+      n = n + 1
+    end
+    return original(...)
+  end
+  local ok, err = pcall(fn)
+  tbl[name] = original
+  assert.is_true(ok, err)
+  return n
+end
+
 local FIND = { "find", ".", "-type", "f" }
 
 describe("builtin option checking", function()
@@ -149,6 +165,106 @@ describe("builtin.oldfiles", function()
     assert.are.equal("in.txt", under[1].text)
     assert.are.equal(root .. "/in.txt", under[1].value)
   end)
+
+  it("checks the disk once per activation, however many queries", function()
+    local root = tree({ "a.txt", "b.txt" })
+    vim.v.oldfiles = { root .. "/a.txt", root .. "/b.txt" }
+    local src, ctx = builtin.oldfiles({}), new_ctx(root)
+    local checked = count_calls(vim.fn, "filereadable", function()
+      assert.are.equal(2, #rows(src, ctx, ""))
+      assert.are.equal(2, #rows(src, ctx, "a"))
+      assert.are.equal(2, #rows(src, ctx, "ab"))
+    end)
+    assert.are.equal(2, checked)
+  end)
+
+  it("keeps its list for the activation and reads it again for the next", function()
+    local root = tree({ "a.txt", "b.txt" })
+    vim.v.oldfiles = { root .. "/a.txt" }
+    local src, ctx = builtin.oldfiles({}), new_ctx(root)
+    assert.are.same({ "a.txt" }, texts(rows(src, ctx)))
+    vim.v.oldfiles = { root .. "/a.txt", root .. "/b.txt" }
+    assert.are.same({ "a.txt" }, texts(rows(src, ctx, "b")))
+    assert.are.same({ "a.txt", "b.txt" }, texts(rows(src, new_ctx(root))))
+  end)
+
+  it("keeps the lists of two oldfiles sources apart", function()
+    local root, other = tree({ "in.txt" }), tree({ "out.txt" })
+    vim.v.oldfiles = { root .. "/in.txt", other .. "/out.txt" }
+    local ctx = new_ctx(root)
+    assert.are.equal(1, #rows(builtin.oldfiles({ cwd_only = true }), ctx))
+    assert.are.equal(2, #rows(builtin.oldfiles({}), ctx))
+  end)
+end)
+
+describe("builtin sources whose cwd raises", function()
+  --- A `cwd` that raises while `state.broken` is set, and gives `dir` after.
+  local function flaky_cwd(state, dir)
+    return function()
+      if state.broken then
+        error("no project here")
+      end
+      return dir
+    end
+  end
+
+  for _, case in ipairs({
+    { name = "find_files", tag = "file", opts = { find_command = FIND }, want = { "./a.txt" } },
+    { name = "git_files", tag = "git", opts = {}, want = { "a.txt" }, git = true },
+  }) do
+    local function make(dir, state)
+      local opts = vim.tbl_extend("force", { cwd = flaky_cwd(state, dir) }, case.opts)
+      return builtin[case.name](opts)
+    end
+
+    local function folder()
+      local dir = tree({ "a.txt" })
+      if case.git then
+        vim.system({ "git", "init", "-q" }, { cwd = dir }):wait()
+        vim.system({ "git", "add", "a.txt" }, { cwd = dir }):wait()
+      end
+      return dir
+    end
+
+    it(case.name .. " answers with a hint, then lists once cwd stops raising", function()
+      local dir, state = folder(), { broken = true }
+      local src, ctx = make(dir, state), new_ctx(dir)
+      for _ = 1, 2 do
+        local items = rows(src, ctx)
+        assert.is_not_nil(items, "no answer: the list stays empty")
+        assert.are.equal(1, #items)
+        assert.is_true(items[1].hint)
+        assert.are.equal(case.tag, items[1].tag)
+        assert.are.equal(case.name .. " failed: no project here", items[1].text)
+      end
+      state.broken = false
+      assert.are.same(case.want, texts(rows(src, ctx)))
+    end)
+
+    it(case.name .. " lists in the next activation once cwd stops raising", function()
+      local dir, state = folder(), { broken = true }
+      local src = make(dir, state)
+      local items = rows(src, new_ctx(dir))
+      assert.is_not_nil(items, "no answer: the list stays empty")
+      assert.is_true(items[1].hint)
+      state.broken = false
+      assert.are.same(case.want, texts(rows(src, new_ctx(dir))))
+    end)
+
+    it(case.name .. " does not ask cwd again once it has a list", function()
+      local dir, state = folder(), { broken = false }
+      local src, ctx = make(dir, state), new_ctx(dir)
+      assert.are.same(case.want, texts(rows(src, ctx)))
+      state.broken = true
+      assert.are.same(case.want, texts(rows(src, ctx, "a")))
+    end)
+  end
+
+  it("tags the hint with the source's own tag", function()
+    local dir, state = tree({ "a.txt" }), { broken = true }
+    local src = builtin.find_files({ cwd = flaky_cwd(state, dir), tag = "mine" })
+    assert.are.equal("mine", rows(src, new_ctx(dir))[1].tag)
+  end)
 end)
 
 describe("builtin.git_files", function()
@@ -217,6 +333,100 @@ describe("builtin LSP sources", function()
   end)
 end)
 
+describe("builtin LSP sources when the request fails", function()
+  local get_clients, path, can_send, empty
+  before_each(function()
+    get_clients = vim.lsp.get_clients
+    path = tree({ "def.lua" }) .. "/def.lua"
+    vim.fn.writefile({ "local function target() end" }, path)
+    can_send, empty = false, false
+    -- A client whose request cannot be sent until `can_send`, as one that has shut down.
+    local client = { name = "fakels", offset_encoding = "utf-16" }
+    client.request = function(...)
+      local args = { ... }
+      -- client:request (0.11 and later) passes the client first, client.request does not.
+      if args[1] == client then
+        table.remove(args, 1)
+      end
+      if not can_send then
+        return false
+      end
+      local handler = args[3]
+      vim.schedule(function()
+        handler(nil, not empty and {
+          uri = vim.uri_from_fname(path),
+          range = {
+            start = { line = 0, character = 15 },
+            ["end"] = { line = 0, character = 21 },
+          },
+        } or nil)
+      end)
+      return true, 1
+    end
+    vim.lsp.get_clients = function()
+      return { client }
+    end
+  end)
+  after_each(function()
+    vim.lsp.get_clients = get_clients
+  end)
+
+  it("answers with a hint when the request cannot be sent, and lists once it can", function()
+    local src, ctx = builtin.lsp_definitions({}), new_ctx("/tmp")
+    for _ = 1, 2 do
+      local items = rows(src, ctx)
+      assert.is_not_nil(items, "no answer: the list stays empty")
+      assert.are.equal(1, #items)
+      assert.is_true(items[1].hint)
+      assert.are.equal("def", items[1].tag)
+      assert.is_truthy(items[1].text:find("textDocument/definition", 1, true), items[1].text)
+      assert.is_truthy(items[1].text:find("fakels", 1, true), items[1].text)
+    end
+    can_send = true
+    local items = rows(src, ctx)
+    assert.are.equal(1, #items)
+    assert.is_nil(items[1].hint)
+    assert.are.equal(path, items[1].path)
+  end)
+
+  it("answers with a hint when building the request raises, and lists once it works", function()
+    local src, ctx = builtin.lsp_references({}), new_ctx("/tmp")
+    local win = ctx.origin_win
+    ctx.origin_win = 99999
+    can_send = true
+    local items = rows(src, ctx)
+    assert.is_not_nil(items, "no answer: the list stays empty")
+    assert.are.equal(1, #items)
+    assert.is_true(items[1].hint)
+    assert.is_truthy(items[1].text:find("lsp_references failed:", 1, true), items[1].text)
+    ctx.origin_win = win
+    items = rows(src, ctx)
+    assert.are.equal(1, #items)
+    assert.is_nil(items[1].hint)
+  end)
+
+  it("keeps the hint of a request that was answered with nothing", function()
+    local src, ctx = builtin.lsp_definitions({}), new_ctx("/tmp")
+    can_send, empty = true, true
+    local items = rows(src, ctx)
+    assert.are.equal(1, #items)
+    assert.are.equal("nothing found under the cursor", items[1].text)
+    empty = false
+    assert.are.equal("nothing found under the cursor", rows(src, ctx)[1].text)
+  end)
+end)
+
+describe("builtin lists", function()
+  it("do not hide an error that the caller's own callback raises", function()
+    local src = builtin.highlights({})
+    local ok, err = pcall(src.items, "", new_ctx("/tmp"), function()
+      error("caller broke", 0)
+    end)
+    assert.is_false(ok)
+    assert.are.equal("caller broke", err)
+  end)
+end)
+
 describe("builtin Vim-list sources", function()
   it("colorscheme get and set restore theme and background", function()
     vim.o.background = "dark"
@@ -237,6 +447,24 @@ describe("builtin Vim-list sources", function()
     assert.is_false(vim.tbl_contains(names, "zellner"))
     names = texts(rows(builtin.colorscheme({}), new_ctx("/tmp")))
     assert.is_true(vim.tbl_contains(names, "zellner"))
+  end)
+
+  it("colorscheme filters the builtins once per activation, not per keystroke", function()
+    local src, ctx = builtin.colorscheme({ ignore_builtins = true }), new_ctx("/tmp")
+    local function colors(path)
+      return vim.startswith(path, "colors/")
+    end
+    local first
+    local filtering = count_calls(vim.api, "nvim_get_runtime_file", function()
+      first = rows(src, ctx)
+    end, colors)
+    assert.is_true(filtering > 0)
+    local later = count_calls(vim.api, "nvim_get_runtime_file", function()
+      for _, query in ipairs({ "z", "ze", "zel" }) do
+        assert.are.same(texts(first), texts(rows(src, ctx, query)))
+      end
+    end, colors)
+    assert.are.equal(0, later)
   end)
 
   it("colorscheme passes the name to on_select", function()

@@ -182,22 +182,38 @@ end
 --- (definition, implementation, references…), as rows, from every attached client that supports
 --- it. Position parameters are made per client, in its own position encoding. Rows are not
 --- passthrough: what is typed narrows them. Hints when no client supports the method, or when
---- nothing is found.
+--- nothing is found. A request that cannot be sent (its client has shut down) counts as an
+--- answer without rows; when that leaves nothing, the hint says so and `done` gets `true` as its
+--- second argument: the list is a failure, not "nothing found", so the caller need not keep it.
 ---@param ctx table
 ---@param method string
 ---@param extra table|nil merged into the parameters (references' `context`)
 ---@param tag string
----@param done fun(items: table[])
+---@param done fun(items: table[], failed: boolean|nil)
 function M.at_cursor(ctx, method, extra, tag, done)
   local clients = vim.lsp.get_clients({ bufnr = ctx.origin_buf, method = method })
   if #clients == 0 then
     return done({ util.hint(("no LSP server attached here supports %s"):format(method), tag) })
   end
-  local items, seen, waiting = {}, {}, #clients
+  local items, seen, waiting, unsent = {}, {}, #clients, {}
+  local function answered()
+    waiting = waiting - 1
+    if waiting > 0 then
+      return
+    end
+    if #items > 0 then
+      return done(items)
+    end
+    if #unsent > 0 then
+      local why = ("could not send %s to %s"):format(method, table.concat(unsent, ", "))
+      return done({ util.hint(why, tag) }, true)
+    end
+    done({ util.hint("nothing found under the cursor", tag) })
+  end
   for _, client in ipairs(clients) do
     local params = vim.lsp.util.make_position_params(ctx.origin_win, client.offset_encoding)
     params = vim.tbl_extend("force", params, extra or {})
-    client_request(client, method, params, function(err, result)
+    local sent = client_request(client, method, params, function(err, result)
       if not err and type(result) == "table" then
         -- A Location, a list of them, or LocationLinks: locations_to_items takes them all.
         local list = result.uri and { result } or result
@@ -221,11 +237,12 @@ function M.at_cursor(ctx, method, extra, tag, done)
           end
         end
       end
-      waiting = waiting - 1
-      if waiting == 0 then
-        done(#items > 0 and items or { util.hint("nothing found under the cursor", tag) })
-      end
+      answered()
     end, ctx.origin_buf)
+    if not sent then
+      table.insert(unsent, client.name)
+      answered()
+    end
   end
 end
 
