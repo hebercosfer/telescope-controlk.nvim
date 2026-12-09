@@ -17,9 +17,14 @@ has a preview window on screen.
 - **Where.** The title of the preview window (the border above the previewer) shows the selected
   row's full name and follows the selection on every move. It also does for a row with no file
   (`!`, `w`, commands): the pane stays empty and the title names the row.
-- **Nothing else changes.** "Locator" stays on the prompt box. There is no fallback text on the
-  prompt box: with no preview window (`cutie.preview = false`, or a default layout too narrow for
-  one) nothing is shown (my call: the owner always has a preview).
+- **"Locator" is never touched.** There is no text on the prompt box.
+- **Without a preview window** (`cutie.preview = false`, or a default layout too narrow for one),
+  the same text shows in a small floating window on the selected row's screen line, starting at the
+  list window's right edge and running out over the editor (the owner's idea; decided: the whole
+  name, not only the part the list clips). It follows the selection, closes with the locator and is
+  placed again after a resize. It needs room: with fewer than 20 free columns to the right of the
+  list it shows nothing (my call), and a name wider than the room is cut from the left, as above.
+  It never takes focus, and sits above Telescope's windows.
 - **The text.** The row's `text`, then its `detail` after two spaces, as the list shows them without
   the tag. If the row has a `path` and neither of them already holds the project-relative path, add
   `  path:lnum:col` (lnum and col when the row has them; the path as `fnamemodify(path, ":~:.")`).
@@ -41,9 +46,17 @@ move. Whichever is used must be checked on all four CI pairs (Telescope v0.1.9, 
 master): the previewer's title method and `dynamic_preview_title` differ between versions, and a
 `preview_title` option freezes the title.
 
+Build the preview title first and the float second, as separate commits (my call).
+
+**The float.** `nvim_open_win` relative to the editor, `style = "minimal"`, `focusable = false`,
+`noautocmd`, a `zindex` above Telescope's; created on the first selection and reused after; closed
+when the picker closes. Its place comes from the list window's position and width and the selected
+row (`picker:get_selection_row()`); in cutie, `lua/controlk/cutie.lua` already knows the boxes.
+The highlight is `NormalFloat` (my call).
+
 ## Not in this change
 
-A title on the prompt box's bottom border, and a configurable "Locator" (T32, independent of this).
+Anything on the prompt box's border, and a configurable "Locator" (T32, independent of this).
 
 ## Tests (harness)
 
@@ -52,7 +65,16 @@ border's title; the title follows `move_selection_next`; a name wider than the t
 left, starts with `…` and keeps its end; a symbol or `f` row shows `path:lnum:col`; a row with no
 file (`!`) shows its text; a row whose text holds a newline does not raise.
 
+Without a preview (`cutie.preview = false`): the float exists, on the selected row's screen line,
+starts at the list's right edge and holds the full text; it follows `move_selection_next`; it is
+gone after the locator closes; with fewer than 20 free columns it is not opened; with a preview
+there is no float.
+
 ## Risks
+
+- The float is a window of our own: its life (close, `:Telescope resume`), its place after a
+  resize and in each layout, and being above Telescope's windows all need a check by hand as well
+  as the harness.
 
 - Titles are Telescope and plenary internals beyond `change_title`; a Telescope update can change
   them. The CI matrix and the harness check catch it.
