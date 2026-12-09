@@ -529,8 +529,12 @@ filetypes({opts})
     from. Value: the filetype.
 
     `enable_preview`   set it as the selection moves, and back on Esc;
-                       default false. Each preview runs that filetype's
-                       FileType autocommands.
+                       default false. The preview sets the buffer's
+                       'filetype' for real, so every filetype the selection
+                       passes runs the |FileType| autocommands: ftplugins,
+                       syntax, and whatever your configuration hooks there
+                       (starting a language server, for one). Esc sets the
+                       old filetype back, which runs them once more.
 
                                                  *controlk-builtin-highlights*
 highlights({opts})

@@ -46,9 +46,45 @@ end
 -- Each source made by a builtin caches its list under its own key, so two sources from one
 -- builtin (`nc` and `np` are both find_files) never share a list.
 local made = 0
-local function cache_key(name)
+
+--- The cached list of one source of builtin `name`, as util.memo keeps it for the picker session,
+--- but one that always answers. Call `list(ctx, compute, done)`, where `compute(finish)` makes
+--- the rows as util.memo's does. util.memo marks an entry ready only when `compute` finishes it,
+--- so a `compute` that raises (a `cwd` function, building a request) would leave the list empty
+--- until the locator is reopened. Here it finishes with a hint naming the error. `finish(rows,
+--- true)` hands the rows over without keeping them, for a result that is a failure and may not be
+--- one next time (a request that could not be sent): the next call computes the list again, so
+--- it works once the cause is gone. A failure that raised is not kept for the same reason.
+---@param name string
+---@param tag string the tag of the hint rows
+---@return fun(ctx: table, compute: fun(finish: function), done: fun(items: table[]))
+local function cached_list(name, tag)
   made = made + 1
-  return ("builtin:%s:%d"):format(name, made)
+  local key = ("builtin:%s:%d"):format(name, made)
+  return function(ctx, compute, done)
+    util.memo(ctx, key, function(finish)
+      local settled = false
+      local function settle(items, retry)
+        if settled then
+          return
+        end
+        settled = true
+        finish(items)
+        if retry then
+          ctx.cache[key] = nil
+        end
+      end
+      local ok, err = pcall(compute, settle)
+      if not ok then
+        -- Raised by a waiter that `finish` called, not by `compute`: not ours to hide.
+        if settled then
+          error(err, 0)
+        end
+        local message = tostring(err):gsub("^.-:%d+: ", "")
+        settle({ util.hint(("%s failed: %s"):format(name, message), tag) }, true)
+      end
+    end, done)
+  end
 end
 
 --- The source table every builtin returns: the shared options, its help section, its items.
@@ -119,18 +155,18 @@ function M.find_files(opts)
     hidden = "boolean",
     no_ignore = "boolean",
   })
-  local key = cache_key("find_files")
+  local tag = opts.tag or "file"
+  local list = cached_list("find_files", tag)
   local title = type(opts.cwd) == "string" and ("Files in " .. vim.fn.fnamemodify(opts.cwd, ":~"))
     or "Files"
   return source("find_files", opts, { title = title, tag = "file" }, {
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
+      list(ctx, function(finish)
         local cwd = opts.cwd
         if type(cwd) == "function" then
           cwd = cwd(ctx)
         end
         cwd = expand(cwd or ctx.root)
-        local tag = opts.tag or "file"
         if vim.fn.isdirectory(cwd) == 0 then
           return finish({ util.hint(("%s is not a folder"):format(cwd), tag) })
         end
@@ -156,23 +192,27 @@ function M.find_files(opts)
 end
 
 --- Files from v:oldfiles that still exist; with `cwd_only`, only those under the project root.
+--- Read once per activation, as every file is checked on the disk.
 ---@param opts table|nil
 ---@return table source
 function M.oldfiles(opts)
   opts = check("oldfiles", opts, { cwd_only = "boolean" })
+  local list = cached_list("oldfiles", opts.tag or "old")
   return source("oldfiles", opts, { title = "Recent files", tag = "old" }, {
     items = function(_, ctx, done)
-      local root = expand(ctx.root) .. "/"
-      local items = {}
-      for _, file in ipairs(vim.v.oldfiles) do
-        local path = expand(file)
-        local under = path:sub(1, #root) == root
-        if vim.fn.filereadable(path) == 1 and (under or not opts.cwd_only) then
-          local text = under and path:sub(#root + 1) or vim.fn.fnamemodify(path, ":~")
-          table.insert(items, { text = text, path = path, value = path })
+      list(ctx, function(finish)
+        local root = expand(ctx.root) .. "/"
+        local items = {}
+        for _, file in ipairs(vim.v.oldfiles) do
+          local path = expand(file)
+          local under = path:sub(1, #root) == root
+          if vim.fn.filereadable(path) == 1 and (under or not opts.cwd_only) then
+            local text = under and path:sub(#root + 1) or vim.fn.fnamemodify(path, ":~")
+            table.insert(items, { text = text, path = path, value = path })
+          end
         end
-      end
-      done(items)
+        finish(items)
+      end, done)
     end,
   })
 end
@@ -183,10 +223,11 @@ end
 ---@return table source
 function M.git_files(opts)
   opts = check("git_files", opts, { cwd = { "string", "function" }, show_untracked = "boolean" })
-  local key = cache_key("git_files")
+  local tag = opts.tag or "git"
+  local list = cached_list("git_files", tag)
   return source("git_files", opts, { title = "Git files", tag = "git" }, {
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
+      list(ctx, function(finish)
         local cwd = opts.cwd
         if type(cwd) == "function" then
           cwd = cwd(ctx)
@@ -197,7 +238,6 @@ function M.git_files(opts)
           vim.list_extend(cmd, { "--others", "--exclude-standard" })
         end
         run_lines(cmd, cwd, function(lines, why)
-          local tag = opts.tag or "git"
           -- Outside a work tree git prints nothing and fails: the hint alone.
           finish(#(lines or {}) > 0 and path_rows(lines, cwd, why, tag) or { util.hint(why, tag) })
         end)
@@ -211,10 +251,10 @@ end
 local function at_cursor(name, method, tag, title, schema, extra)
   M[name] = function(opts)
     opts = check(name, opts, schema or {})
-    local key = cache_key(name)
+    local list = cached_list(name, opts.tag or tag)
     return source(name, opts, { title = title, tag = tag }, {
       items = function(_, ctx, done)
-        util.memo(ctx, key, function(finish)
+        list(ctx, function(finish)
           require("controlk.sources.lsp").at_cursor(
             ctx,
             method,
@@ -291,23 +331,23 @@ end
 ---@return table source
 function M.colorscheme(opts)
   opts = check("colorscheme", opts, { enable_preview = "boolean", ignore_builtins = "boolean" })
-  local key = cache_key("colorscheme")
   local tag = opts.tag or "theme"
+  local list = cached_list("colorscheme", tag)
   return source("colorscheme", opts, { title = "Colorschemes", tag = "theme" }, {
     enable_preview = opts.enable_preview == true,
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
-        finish(completion_rows("color", tag, function(name)
+      list(ctx, function(finish)
+        local items = completion_rows("color", tag, function(name)
           return { text = name, value = { name = name } }
-        end))
-      end, function(items)
+        end)
+        -- Once, with the list: `shipped` looks in the runtime path for every name.
         if opts.ignore_builtins then
           items = vim.tbl_filter(function(item)
             return item.hint or not shipped(item.text)
           end, items)
         end
-        done(items)
-      end)
+        finish(items)
+      end, done)
     end,
     -- The theme and 'background'. A row's value has no background, so a preview leaves it to
     -- the theme; the saved value puts it back.
@@ -332,12 +372,13 @@ end
 ---@return table source
 function M.filetypes(opts)
   opts = check("filetypes", opts, { enable_preview = "boolean" })
-  local key = cache_key("filetypes")
+  local tag = opts.tag or "ft"
+  local list = cached_list("filetypes", tag)
   return source("filetypes", opts, { title = "Filetypes", tag = "ft" }, {
     enable_preview = opts.enable_preview == true,
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
-        finish(completion_rows("filetype", opts.tag or "ft", function(name)
+      list(ctx, function(finish)
+        finish(completion_rows("filetype", tag, function(name)
           return { text = name }
         end))
       end, done)
@@ -356,11 +397,12 @@ end
 ---@return table source
 function M.highlights(opts)
   opts = check("highlights", opts, {})
-  local key = cache_key("highlights")
+  local tag = opts.tag or "hl"
+  local list = cached_list("highlights", tag)
   return source("highlights", opts, { title = "Highlight groups", tag = "hl" }, {
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
-        finish(completion_rows("highlight", opts.tag or "hl", function(name)
+      list(ctx, function(finish)
+        finish(completion_rows("highlight", tag, function(name)
           return {
             text = name,
             run = function()
@@ -379,10 +421,10 @@ end
 ---@return table source
 function M.keymaps(opts)
   opts = check("keymaps", opts, {})
-  local key = cache_key("keymaps")
+  local list = cached_list("keymaps", opts.tag or "map")
   return source("keymaps", opts, { title = "Normal-mode mappings", tag = "map" }, {
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
+      list(ctx, function(finish)
         local maps = vim.api.nvim_get_keymap("n")
         if vim.api.nvim_buf_is_valid(ctx.origin_buf) then
           vim.list_extend(maps, vim.api.nvim_buf_get_keymap(ctx.origin_buf, "n"))
@@ -426,14 +468,15 @@ function M.completion(kind, opts)
   if not opts.run and not (opts.get and opts.set) then
     error("controlk.builtin.completion: needs run, or get and set", 2)
   end
-  local key = cache_key("completion")
+  local tag = opts.tag or kind
+  local list = cached_list("completion", tag)
   return source("completion", opts, { title = "Completion: " .. kind, tag = kind }, {
     enable_preview = opts.enable_preview == true,
     get = opts.get,
     set = opts.set,
     items = function(_, ctx, done)
-      util.memo(ctx, key, function(finish)
-        finish(completion_rows(kind, opts.tag or kind, function(name)
+      list(ctx, function(finish)
+        finish(completion_rows(kind, tag, function(name)
           return {
             text = name,
             run = opts.run and function(item)

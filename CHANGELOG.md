@@ -7,6 +7,16 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
+### Fixed
+
+- A builtin source no longer shows an empty list for the rest of the session after it fails. A
+  `cwd` function that raises, or a language server request that cannot be sent (the server has
+  shut down), now gives a hint with the reason, and the next keystroke asks again, so the list
+  comes back once the cause is gone.
+- `oldfiles` reads `v:oldfiles` and checks the files on the disk once each time the locator is
+  opened, not on every keystroke, and `colorscheme` with `ignore_builtins` filters its list once
+  too, so typing in both is faster.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
