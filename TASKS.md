@@ -62,8 +62,9 @@ both designs in one brainstorm.
   (`make_entry` in `lua/controlk/picker.lua` builds `tag  text  detail`, and the list window
   clips it), so a long nested path or symbol name cannot be read, and with cutie's 60-column
   list that happens often. Decided with the owner on 2026-12-09: the full name is always the
-  title of the preview window, following the selection; "Locator" is not touched, and there is
-  no fallback on the prompt box. Design:
+  title of the preview window, following the selection; "Locator" is not touched. Without a
+  preview, the whole name shows in a floating window on the selected row, running out of the
+  list's right edge over the editor (the owner's idea, option A). Design:
   `docs/superpowers/specs/2026-12-09-selected-row-title-design.md`. Acceptance: harness checks
   that a row wider than the list shows its full name in the preview's title, that it follows the
   selection, and that it does so in the default and cutie styles.
