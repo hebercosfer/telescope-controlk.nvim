@@ -223,6 +223,39 @@ local function hook_previews(picker, live)
   end
 end
 
+-- :Telescope resume paints the rows Telescope cached when the locator closed, and those carry the
+-- "current" label of the value saved then. When that value has changed since (an Enter set a new
+-- one), run the finder once more as soon as the cached rows are painted. TelescopeResumePost is
+-- Telescope's own event for that moment, after it restored the selection row. The selection stays
+-- on its row ("row" strategy, as Telescope's delete_selection does) so a previewing source does not
+-- flash the first row's value.
+---@param picker table the resumed telescope picker instance
+local function refresh_after_resume(picker)
+  local prompt_buf = picker.prompt_bufnr
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "TelescopeResumePost",
+    callback = function(args)
+      if not vim.api.nvim_buf_is_valid(prompt_buf) then
+        return true -- the locator closed first; nothing to refresh, drop this autocmd
+      end
+      if args.buf ~= prompt_buf then
+        return false -- another picker was resumed
+      end
+      local strategy = picker.selection_strategy
+      local restored = false
+      picker.selection_strategy = "row"
+      picker:register_completion_callback(function()
+        if not restored then
+          restored = true
+          picker.selection_strategy = strategy
+        end
+      end)
+      picker:refresh()
+      return true
+    end,
+  })
+end
+
 ---@param opts table telescope picker options
 ---@param cfg table resolved controlk configuration
 function M.open(opts, cfg)
@@ -266,10 +299,16 @@ function M.open(opts, cfg)
     attach_mappings = function(bufnr)
       -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
       -- runs attach_mappings again, but copies none of the wrapped methods.
-      hook_previews(action_state.get_current_picker(bufnr), live)
+      local instance = action_state.get_current_picker(bufnr)
+      hook_previews(instance, live)
       -- On open and on :Telescope resume: read the active source's value afresh. After an Enter
       -- that set one, that is the value to mark and to go back to.
-      live:activate(source_of(current), ctx)
+      local stale = live:activate(source_of(current), ctx)
+      -- is_cached: Telescope is about to paint its cached rows, whose label is now out of date.
+      local cache = instance.cache_picker
+      if stale and type(cache) == "table" and cache.is_cached == true then
+        refresh_after_resume(instance)
+      end
       actions.select_default:replace(function(prompt_bufnr)
         local entry = action_state.get_selected_entry()
         -- Nothing to act on: an empty list, or a hint ("type at least 1 character", a Lua

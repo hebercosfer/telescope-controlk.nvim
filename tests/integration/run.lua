@@ -1191,6 +1191,71 @@ local function config_session()
     )
   )
 
+  -- Resume paints Telescope's cached rows, which carry the label of the value saved before the
+  -- Enter. With no keystroke after the resume, the label must already be on the applied value.
+  pv_reset()
+  picker, prompt = open_picker(pv_origin)
+  type_text(picker, prompt, "pv ")
+  move(prompt)
+  -- A value other than the saved one, or the stale label would be right by chance.
+  if selected(picker) == "green" then
+    move(prompt)
+  end
+  local picked = selected(picker)
+  actions.select_default(prompt)
+  wait(100)
+  resume_ok, resume_err = pcall(require("telescope.builtin").resume)
+  prompt = vim.api.nvim_get_current_buf()
+  picker = state.get_current_picker(prompt)
+  local fresh_current, drawn_current, kept_row
+  if picker then
+    vim.wait(3000, function()
+      return current_of(picker) == picked
+    end, 20)
+    settle(picker)
+    fresh_current = current_of(picker)
+    -- What is drawn, not only the rows behind it: the user reads the results window.
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(picker.results_bufnr, 0, -1, false)) do
+      if line:find("current", 1, true) then
+        drawn_current = line
+      end
+    end
+    kept_row = selected(picker)
+  end
+  check(
+    "after Enter and resume, with no keystroke, current is the applied value",
+    resume_ok
+      and picked ~= nil
+      and picked ~= "green"
+      and fresh_current == picked
+      and drawn_current ~= nil
+      and drawn_current:find(picked, 1, true) ~= nil,
+    ("%s; applied %s, current %s, drawn %s"):format(
+      tostring(resume_err),
+      tostring(picked),
+      tostring(fresh_current),
+      tostring(drawn_current)
+    )
+  )
+  check(
+    "after the refresh on resume, the selection stays on the row Enter acted on",
+    kept_row == picked and vim.g.controlk_pv == picked,
+    ("%s; applied %s, selected %s, set %s"):format(
+      tostring(resume_err),
+      tostring(picked),
+      tostring(kept_row),
+      tostring(vim.g.controlk_pv)
+    )
+  )
+  if picker then
+    close(prompt)
+  end
+  check(
+    "Esc after the resume keeps the applied value",
+    vim.g.controlk_pv == picked,
+    tostring(vim.g.controlk_pv)
+  )
+
   pv_reset()
   picker, prompt = open_picker(pv_origin)
   type_text(picker, prompt, "pw ")

@@ -110,13 +110,17 @@ end
 --- The active source changed (nil: none, or one without `get` and `set`). What the previous one
 --- previewed is restored first, then the new one's `get()` is read: since leaving restores, it
 --- reads the real setting.
+--- Returns whether the same source was active last time and its saved value is not the one read
+--- then: the rows built since carry a "current" label that is out of date.
 ---@param source table|nil
 ---@param ctx table|nil the locator's ctx, given to `get` and `set`
+---@return boolean stale
 function Live:activate(source, ctx)
+  local was_source, was_ok, was_value = self.source, self.ok, self.value
   self:restore()
   self.source, self.ok, self.value, self.ctx = nil, false, nil, ctx
   if not (source and source.get and source.set) then
-    return
+    return false
   end
   self.source = source
   local ok, value = pcall(source.get, ctx)
@@ -128,6 +132,7 @@ function Live:activate(source, ctx)
       vim.log.levels.ERROR
     )
   end
+  return source == was_source and (self.ok ~= was_ok or not vim.deep_equal(self.value, was_value))
 end
 
 --- Whether there is a saved value, and the value. With `source`, only when that source is the

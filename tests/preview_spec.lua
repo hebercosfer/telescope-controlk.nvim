@@ -141,6 +141,42 @@ describe("preview.new", function()
     assert.is_false((live:saved()))
   end)
 
+  it("activate says whether the same source's saved value changed since the last time", function()
+    local s, t = fake(), fake({ value = "t0" })
+    local live = preview.new()
+    -- The first activation, and another source, have nothing the label could be stale against.
+    assert.is_false(live:activate(s))
+    assert.is_false(live:activate(t))
+    assert.is_false(live:activate(t))
+    -- An Enter set a new value while the locator was closed: the old label is stale.
+    t.value = "t1"
+    assert.is_true(live:activate(t))
+    assert.is_false(live:activate(t))
+    -- Not a source with get and set: nothing to compare.
+    assert.is_false(live:activate(nil))
+    assert.is_false(live:activate(s))
+  end)
+
+  it("activate counts a get that starts or stops failing as a change", function()
+    local failing = false
+    local s = fake()
+    local get = s.get
+    s.get = function(...)
+      if failing then
+        error("get boom")
+      end
+      return get(...)
+    end
+    local live = preview.new()
+    live:activate(s)
+    failing = true
+    assert.is_true(live:activate(s))
+    assert.are.equal(1, #notified)
+    assert.is_false(live:activate(s))
+    failing = false
+    assert.is_true(live:activate(s))
+  end)
+
   it("commit keeps the previewed value: restore then sets nothing", function()
     local s = fake()
     local live = preview.new()

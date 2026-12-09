@@ -101,12 +101,6 @@ both designs in one brainstorm.
   about 10k files, the first rows appear before the slowest source has answered, and the
   existing tests pass.
 
-- **T28. Refresh the "current" label after `:Telescope resume`.** Right after resume, a source with
-  `get` and `set` shows the value from before the last Enter until the first keystroke, because
-  resume paints Telescope's cached rows. Restoring is right; only the label lags. Refresh the rows
-  once on resume. Acceptance: a harness check that, after resume, the label shows the current value
-  with no keystroke.
-
 - **T29. Try `!`, `cm` and `ct` by hand on Windows, with a UI.** CI skips the rows that open a
   terminal on Windows, because headless Neovim segfaults at random while a terminal job ends, and
   `!` did not work there until a fix just before 0.1.0 (cmd.exe has no `-c`). Nobody has run them in
@@ -182,9 +176,6 @@ both designs in one brainstorm.
 
 ## Known limitations
 
-- Right after `:Telescope resume`, the "current" label of a source with `get` and `set` shows
-  the value from before the last Enter until the first keystroke. Restoring is right; only the
-  label lags, because resume paints Telescope's cached rows. Planned: T28.
 - clangd returns a class and its constructor as two workspace symbols, and the picker shows
   both. Grouping them is planned: T30.
 - The file system browser does not create files, which Qt Creator's locator does. Planned: T31.
