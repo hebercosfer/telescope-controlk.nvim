@@ -61,19 +61,12 @@ both designs in one brainstorm.
 - **T26. Show the full name of the selected row.** A row longer than the list is wide is cut off
   (`make_entry` in `lua/controlk/picker.lua` builds `tag  text  detail`, and the list window
   clips it), so a long nested path or symbol name cannot be read, and with cutie's 60-column
-  list that happens often. The owner, who counts it a must for the next release, wants to see
-  the selected row in full: as the preview's title, or next to the input, at the bottom of the
-  prompt box. Telescope's window borders take a title at the bottom as well as at the top
-  (`border:change_title(title, pos)`, with pos `NW`, `N`, `NE`, `SW`, `S` or `SE`), so the prompt
-  box can carry it. The preview's title only helps while a preview is shown, and rows with no
-  file (prefixes, commands, web) and cutie with `cutie.preview = false` have none. To settle at
-  the brainstorm: where (the prompt box's bottom, the preview title, or both, with the first as
-  the fallback); what text (the whole `text` and `detail`, or the path relative to the project
-  root with the line and column for symbols); how a very long name is cut (from the left, to keep
-  the end that tells files apart); how to follow every selection move without flicker; and
-  whether setting a title replaces the one above ("Locator"), which `change_title` appears to
-  do and needs checking. Acceptance: harness checks that a row wider than the list shows its
-  full name, that it follows the selection, and that it does so in the default and cutie styles.
+  list that happens often. Decided with the owner on 2026-12-09: the full name is always the
+  title of the preview window, following the selection; "Locator" is not touched, and there is
+  no fallback on the prompt box. Design:
+  `docs/superpowers/specs/2026-12-09-selected-row-title-design.md`. Acceptance: harness checks
+  that a row wider than the list shows its full name in the preview's title, that it follows the
+  selection, and that it does so in the default and cutie styles.
 
 ## 0.3, should do
 
@@ -179,6 +172,20 @@ both designs in one brainstorm.
   process the owner approved, so ask first. Acceptance: a dry run named like a final tag shows the
   gate skipped and publishes nothing, and a real final tag still refuses a commit with no green
   candidate.
+
+- **T35. Command output in the preview, and Enter stays in the locator.** Today a row that runs a
+  command closes the locator and opens a terminal split (`util.terminal`: `!`, `cm` builds, `ct`
+  tests), or notifies its output (`:` and `lua` run rows, by the earlier decision that output and
+  errors go to `vim.notify`, never the list). The owner wants Enter on such a row to run the command
+  without leaving the locator, with its output, the log, shown in the preview pane as it arrives; on
+  a file or an LSP row Enter jumps to the file, as today. Not for 0.3. To settle at the brainstorm:
+  how output streams into the preview (a scratch buffer in Telescope's previewer, fed by
+  `vim.system` or a terminal job, with colours); which rows count as commands (`!`, `:`, `lua`,
+  `cm`, `ct`; `=` and `w`?); how a long build is stopped, or left running when the locator closes;
+  what Esc and a second Enter do; how the exit status shows; and how it meets T26, whose title could
+  name the command. Acceptance: harness checks that Enter on a `!` row keeps the locator open and
+  shows the output in the preview, that a failing command shows its error and exit code, and that
+  Enter on a file row still jumps.
 
 ## Known limitations
 
