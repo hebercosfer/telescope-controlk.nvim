@@ -41,6 +41,8 @@ return {
         table.insert(items, {
           text = name,
           detail = definition,
+          -- Tab: the name and a space, so its arguments are listed next.
+          complete = name .. " ",
           -- Open the command line with the name filled in, so arguments can follow.
           run = function()
             vim.api.nvim_feedkeys(":" .. name .. " ", "n", false)

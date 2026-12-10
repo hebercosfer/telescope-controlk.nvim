@@ -60,7 +60,7 @@ Qt Creator uses Ctrl+K, but in Neovim Ctrl+H/J/K/L move between splits, so the l
 | `b` | open buffers | open | |
 | `p` | files in the project | open | rg or git |
 | `l` | line, or `line:column`, in the current buffer | jump | |
-| `f` | file system from the project root, prefix match on names | open, or enter the directory | |
+| `f` | file system from the project root, prefix match on names; Tab completes the name | open, or enter the directory | |
 | `?` | alone, the prefixes in this table; with text, the prefixes it names, their help, then Neovim help tags | puts the prefix in the prompt, or opens the help | |
 | `:` | Ex commands; the first row runs what you typed (`: w`, `: 42`), and after a space the list completes the arguments as `<Tab>` does | runs it (output and errors as notifications), or fills the prompt | |
 | `'` | marks | jump | |

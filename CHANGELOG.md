@@ -7,7 +7,18 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
+### Added
+
+- Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file
+  in `f` and in the default view, a command name in `:`, the completions of `:` and `lua`, and
+  the `?` prefix rows. Other rows do nothing on Tab and on Shift-Tab: the locator has a single
+  selection, so Tab no longer toggles one, as Telescope's own does.
+
 ### Fixed
+
+- A folder or file name with `$` or `{}` in it is taken as typed in `f` (`pages/$x` is no longer
+  turned into `pages/`), and Enter opens that file, not the one an environment variable of the
+  same name points to. Only a leading `~` or `$HOME` is expanded, and `f ~` lists the home folder.
 
 - A builtin source no longer shows an empty list for the rest of the session after it fails. A
   `cwd` function that raises, or a language server request that cannot be sent (the server has
