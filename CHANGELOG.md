@@ -11,8 +11,10 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 - Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file
   in `f` and in the default view, a command name in `:`, the completions of `:` and `lua`, and
-  the `?` prefix rows. Other rows do nothing on Tab and on Shift-Tab: the locator has a single
-  selection, so Tab no longer toggles one, as Telescope's own does.
+  the `?` prefix rows. On the row that runs what you typed, in `:` and `lua`, Tab completes the
+  best match, as the command line does (`: wri` becomes `: write `). Other rows do nothing on
+  Tab and on Shift-Tab: the locator has a single selection, so Tab no longer toggles one, as
+  Telescope's own does.
 
 ### Fixed
 

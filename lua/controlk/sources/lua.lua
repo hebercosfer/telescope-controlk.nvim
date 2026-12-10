@@ -13,8 +13,11 @@ return {
     if query ~= "" then
       -- Runs the chunk in the window the locator came from. What `print` writes, and any
       -- error, is notified.
+      -- Tab on it completes the best match, as `:lua` and <Tab> do.
+      local best = cmdline.best("lua " .. query)
       table.insert(list, {
         text = query,
+        complete = best and (best:gsub("^lua ", "")),
         detail = "run",
         pinned = true,
         passthrough = true,

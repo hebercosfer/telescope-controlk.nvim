@@ -12,6 +12,16 @@ local function list(query)
   return items
 end
 
+describe("lua source, Tab on the run row", function()
+  it("completes what Tab would", function()
+    assert.are.equal("vim.api", list("vim.ap")[1].complete)
+  end)
+
+  it("completes nothing when Tab offers nothing", function()
+    assert.is_nil(list("zzqq_nothing")[1].complete)
+  end)
+end)
+
 describe("lua source", function()
   local notified
   local notify = vim.notify

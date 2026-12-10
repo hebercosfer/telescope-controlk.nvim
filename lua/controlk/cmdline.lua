@@ -49,6 +49,17 @@ function M.completions(line, prompt_of)
   return items
 end
 
+--- The line <Tab> would complete `line` to first, or nil when it offers nothing. Tab on a run row
+--- gives this: the best match, as on the command line.
+---@param line string
+---@return string|nil
+function M.best(line)
+  local ok, list = pcall(vim.fn.getcompletion, line, "cmdline")
+  if ok and type(list) == "table" and list[1] then
+    return M.apply(line, list[1])
+  end
+end
+
 --- "...: Vim(lua):E5108: Lua: [string ":lua"]:1: boom\nstack traceback: ..." -> "E5108: Lua: boom".
 ---@param err any
 ---@return string

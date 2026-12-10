@@ -26,8 +26,19 @@ describe("commands source", function()
     assert.are.equal("write ", found.complete)
   end)
 
-  it("gives the run row no complete text", function()
+  it("gives the run row the command name Tab would complete, with a space", function()
+    assert.are.equal("write ", list("wri")[1].complete)
+  end)
+
+  it("gives the run row the argument Tab would complete", function()
+    assert.are.equal("set tabstop", list("set tabst")[1].complete)
+  end)
+
+  it("gives the run row no complete text when Tab offers nothing", function()
     assert.is_nil(list("let g:controlk_probe = 42")[1].complete)
+    assert.is_nil(list("zzqq")[1].complete)
+    -- After a line number Tab would name a command ("42!"): the jump stays as typed.
+    assert.is_nil(list("42")[1].complete)
   end)
 
   it("puts a row that runs the typed command first", function()

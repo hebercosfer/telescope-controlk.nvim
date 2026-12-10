@@ -4,8 +4,19 @@ local util = require("controlk.util")
 --- The row that runs what was typed as an Ex command: `: w`, `: 42`, `: s/a/b/g`. It ranks
 --- before the other rows, as `!` runs a shell command. Its output and errors are notified.
 local function run_row(query, ctx)
+  -- Tab on it completes the best match, as on the command line: after a command and a space,
+  -- the argument Tab gives; while the name is typed, that name and a space. A line that starts
+  -- with a range or a count ("42") is left alone, since Tab would name a command after it.
+  local complete
+  if query:find("%s") then
+    complete = cmdline.best(query)
+  elseif query:match("^%a") then
+    local name = cmdline.best(query)
+    complete = name and (name .. " ")
+  end
   return {
     text = ":" .. query,
+    complete = complete,
     detail = "run",
     pinned = true,
     passthrough = true,

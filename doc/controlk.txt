@@ -164,12 +164,14 @@ File system (`f`)                                *controlk-source-filesystem*
     name: a folder becomes `src/` and its content is listed, a file becomes
     `src/widget.h` and nothing opens. Tab does the same for a command name in
     `:` (it puts the name and a space, so its arguments follow), for the
-    completions of `:` and `lua`, and for the prefix rows of `?`. On any other
-    row, and on a hint, Tab does nothing, and so does <S-Tab>: the locator has
-    a single selection, so Tab does not toggle one as Telescope's own does.
-    These two keys take over your own Telescope mappings for them inside the
-    locator. A name with `$` or `{}` in it is taken as it is typed; only a
-    leading `~` or `$HOME` is expanded.
+    completions of `:` and `lua`, and for the prefix rows of `?`. On the first
+    row of `:` and `lua`, the one that runs what you typed, Tab completes the
+    best match, as <Tab> on the command line does: `: wri` becomes `: write `.
+    On any other row, and on a hint, Tab does nothing, and so does <S-Tab>:
+    the locator has a single selection, so Tab does not toggle one as
+    Telescope's own does. These two keys take over your own Telescope mappings
+    for them inside the locator. A name with `$` or `{}` in it is taken as it
+    is typed; only a leading `~` or `$HOME` is expanded.
 
 Ex commands (`:`)                                  *controlk-source-commands*
     Every Ex command, with the definition of user commands. Enter puts
