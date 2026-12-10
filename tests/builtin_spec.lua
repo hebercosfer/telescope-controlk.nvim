@@ -1,5 +1,13 @@
 local builtin = require("controlk.builtin")
 
+-- vim.uri_from_fname is deprecated in Neovim 0.13, where vim.uri.from_fname replaces it.
+local function uri_from_fname(path)
+  if vim.uri then
+    return vim.uri.from_fname(path)
+  end
+  return vim.uri_from_fname(path)
+end
+
 --- A temporary folder holding `files` (paths relative to it, created empty).
 local function tree(files)
   local dir = vim.fn.tempname()
@@ -354,7 +362,7 @@ describe("builtin LSP sources when the request fails", function()
       local handler = args[3]
       vim.schedule(function()
         handler(nil, not empty and {
-          uri = vim.uri_from_fname(path),
+          uri = uri_from_fname(path),
           range = {
             start = { line = 0, character = 15 },
             ["end"] = { line = 0, character = 21 },
