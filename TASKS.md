@@ -163,6 +163,16 @@ both designs in one brainstorm.
   shows the output in the preview, that a failing command shows its error and exit code, and that
   Enter on a file row still jumps.
 
+- **T36. Show the completion in the prompt, as noice does.** While typing, the text Tab would add
+  appears in the prompt after the cursor, dimmed (inline virtual text), as noice.nvim shows the
+  command line's completion, and Tab accepts it. The owner's idea, for later: not for 0.3. The text
+  is what Tab gives (T27): the selected row's `complete`, `query` or `prompt`, or on the run row of
+  `:` and `lua` the best match (`cmdline.best`). To settle at the brainstorm: from which row (the
+  selected one, or always the best match); show it only when the completion extends what was typed;
+  the highlight; and how it meets T22's badge, which also draws inline in the prompt. Acceptance:
+  harness checks that `: wri` shows `te ` dimmed after the cursor, that Tab accepts it, and that
+  typing a character that no longer matches hides it.
+
 ## Known limitations
 
 - clangd returns a class and its constructor as two workspace symbols, and the picker shows
