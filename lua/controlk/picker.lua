@@ -290,13 +290,41 @@ function M.open(opts, cfg)
     return result
   end
 
+  -- Replace the text after the prefix with `text`, keeping the prefix as typed: "f lua/" becomes
+  -- "f lua/controlk/". Enter on a folder and Tab both write the input this way.
+  local function set_query(prompt_bufnr, text)
+    local p = action_state.get_current_picker(prompt_bufnr)
+    -- The prompt as typed: action_state.get_current_line() holds it after on_input_filter_cb,
+    -- without the prefix.
+    local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
+    local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
+    p:set_prompt((prefix and (prefix .. " ") or "") .. text)
+  end
+
+  -- Tab completes the input with the selected row, as a shell completes a name. The locator has a
+  -- single selection, so Tab does not toggle one, as Telescope's own Tab does. A row with a
+  -- `prompt` rewrites the whole input; one with `complete` (or `query`, a folder) rewrites the text
+  -- after the prefix; a hint, or a row with neither, leaves the input alone.
+  local function complete(prompt_bufnr)
+    local entry = action_state.get_selected_entry()
+    local item = entry and entry.value
+    if not item or item.hint then
+      return
+    end
+    if item.prompt then
+      action_state.get_current_picker(prompt_bufnr):set_prompt(item.prompt)
+    elseif item.complete or item.query then
+      set_query(prompt_bufnr, item.complete or item.query)
+    end
+  end
+
   local picker = pickers.new(opts, {
     prompt_title = "Locator",
     finder = finder_for(DEFAULT, ctx, live),
     sorter = make_sorter(opts),
     previewer = conf.grep_previewer(opts),
     on_input_filter_cb = on_input,
-    attach_mappings = function(bufnr)
+    attach_mappings = function(bufnr, map)
       -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
       -- runs attach_mappings again, but copies none of the wrapped methods.
       local instance = action_state.get_current_picker(bufnr)
@@ -333,12 +361,7 @@ function M.open(opts, cfg)
         -- An item with a query (a directory in f) replaces the text after the prefix, so the
         -- same source lists the new query: "f lua/" becomes "f lua/controlk/".
         if entry and entry.value.query then
-          local p = action_state.get_current_picker(prompt_bufnr)
-          -- The prompt as typed: action_state.get_current_line() holds it after
-          -- on_input_filter_cb, without the prefix.
-          local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
-          local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
-          p:set_prompt((prefix and (prefix .. " ") or "") .. entry.value.query)
+          set_query(prompt_bufnr, entry.value.query)
           return
         end
         -- Enter on a row that acts is final: nothing is restored. A row's own `run` wins; a row
@@ -358,6 +381,10 @@ function M.open(opts, cfg)
           preview.selected(source, item)
         end
       end)
+      -- Tab completes; Shift-Tab has nothing to undo, so it does nothing (Telescope's own toggles
+      -- a selection and moves).
+      map({ "i", "n" }, "<Tab>", complete)
+      map({ "i", "n" }, "<S-Tab>", actions.nop)
       return true
     end,
   })

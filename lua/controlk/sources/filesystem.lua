@@ -1,11 +1,32 @@
 local util = require("controlk.util")
 
+--- Expand a leading `~` or `$HOME`, alone or followed by a slash, and nothing else: vim.fn.expand
+--- would also take `$x` and `{a,b}` in a file name for a variable or a list of names.
+---@param query string
+---@return string
+local function expand_home(query)
+  local home = vim.uv.os_homedir()
+  if home then
+    for _, head in ipairs({ "~", "$HOME" }) do
+      if query == head or query:sub(1, #head + 1) == head .. "/" then
+        return home .. query:sub(#head + 1)
+      end
+    end
+  end
+  return query
+end
+
 return {
   id = "filesystem",
   title = "Files in file system",
   tag = "fs",
   items = function(query, ctx, done)
-    local expanded = vim.fn.expand(query)
+    -- A lone "~" or "$HOME" is the home folder, not a name in its parent: list what is inside, and
+    -- keep it as typed, so that "f ~" and Tab on a folder gives "f ~/Workspace/".
+    if query == "~" or query == "$HOME" then
+      query = query .. "/"
+    end
+    local expanded = expand_home(query)
     local path = util.is_absolute(expanded) and expanded or (ctx.root .. "/" .. expanded)
 
     local dir, base
@@ -34,6 +55,8 @@ return {
           is_dir = is_dir,
           -- Enter on a directory goes into it instead of opening it.
           query = is_dir and (typed_dir .. name .. "/") or nil,
+          -- Tab puts the name in the input: a file's, as typed (a folder's is its query).
+          complete = (not is_dir) and (typed_dir .. name) or nil,
         })
       end
     end

@@ -29,14 +29,18 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - The core is Telescope-free. Only `picker.lua` may require `telescope.*`. Keep it that way so a
   Snacks adapter stays possible.
 - A source has one contract: `items(query, ctx, done)`. Items are plain tables: `text`, `detail`,
-  `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `pinned`,
-  `value`; controlk sets `source` (the source id). A source must not assume a UI.
+  `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `query`,
+  `complete`, `pinned`, `value`; controlk sets `source` (the source id). A source must not assume
+  a UI.
 - Source fields besides `items`: `prefix`, `title`, `tag`, `on_select(value, item)` (after Enter
   acted), `help` (the tag Enter opens on a hint).
 - A source that sets a value also gives `get`, `set` and optionally `enable_preview`. `get(ctx)` is
   read once per activation (prefix typed, open, resume) and is the value restored (`set(saved)`)
   on leaving the source, on an empty selection and on any close without Enter; Enter sets the
   row's value (`value` or `text`). `preview.lua` keeps the saved value; `item.source` finds it.
+- `query` and `complete` are the text after the prefix: Enter on a row with `query` (a folder in
+  `f`) and Tab on a row with `query` or `complete` write it into the input; Tab on a row with
+  `prompt` writes that. Tab does nothing on any other row.
 - `prompt` means picking the item replaces the input with that text instead of acting (the `?`
   list, prefix suggestions). `pinned = true` means the item ranks before every unpinned item, in
   its own order (prefix suggestions).
@@ -63,8 +67,8 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 249/249; LSP+CMake 80/80;
-config 56/56; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
+Both must pass before a commit. The last recorded results: unit 259/259; LSP+CMake 90/90;
+config 59/59; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
 

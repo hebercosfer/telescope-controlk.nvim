@@ -322,6 +322,17 @@ describe("util.act", function()
     vim.fn.delete(home, "rf")
   end)
 
+  -- A file whose name holds `$NAME` is opened as it is named, even when NAME is set.
+  it("opens a file whose name holds an environment variable as it is named", function()
+    vim.env.CONTROLK_ACT_PROBE = "elsewhere"
+    local path = home .. "/$CONTROLK_ACT_PROBE.txt"
+    vim.fn.writefile({ "x" }, path)
+    util.act({ path = path })
+    local name = vim.api.nvim_buf_get_name(0)
+    vim.env.CONTROLK_ACT_PROBE = nil
+    assert.are.equal("$CONTROLK_ACT_PROBE.txt", vim.fs.basename(name))
+  end)
+
   -- getmarklist() gives a global mark's file as "~/...", for any file under the home directory.
   it("opens a path written from the home directory", function()
     util.act({ path = "~/notes.txt", lnum = 2, col = 1 })

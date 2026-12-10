@@ -216,7 +216,8 @@ function M.act(item)
     -- Not `:edit`: editing a file that is already open reloads it, which
     -- detaches its language server. Normalized first: bufadd() takes "~/x" literally and
     -- would make a new, empty buffer of that name (getmarklist() writes paths so).
-    local bufnr = vim.fn.bufadd(vim.fs.normalize(item.path))
+    -- Without expand_env: a file name may hold "$NAME", and is not the value of NAME.
+    local bufnr = vim.fn.bufadd(vim.fs.normalize(item.path, { expand_env = false }))
     vim.bo[bufnr].buflisted = true
     vim.api.nvim_set_current_buf(bufnr)
   else

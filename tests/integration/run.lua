@@ -349,6 +349,119 @@ local function lsp_and_cmake()
     entered == picker.prompt_prefix .. "f src/" and has_display(inside, "widget.h"),
     vim.inspect(entered)
   )
+  -- Tab goes through the mapping the locator sets on its prompt. Headless Neovim cannot reach real
+  -- insert mode, so this is the normal-mode mapping, which runs the same action.
+  local function press(key)
+    vim.api.nvim_set_current_win(picker.prompt_win)
+    -- An error in the mapping does not reach pcall: feedkeys leaves it in v:errmsg.
+    vim.v.errmsg = ""
+    pcall(vim.api.nvim_feedkeys, vim.keycode(key), "x", false)
+    settle(picker)
+    return vim.v.errmsg == "", vim.v.errmsg
+  end
+  local function input_line()
+    return vim.api.nvim_buf_get_lines(prompt, 0, 1, false)[1] or ""
+  end
+  local function select_row(match)
+    for _ = 1, #rows_of(picker) do
+      local entry = state.get_selected_entry()
+      if entry and match(entry.value) then
+        break
+      end
+      actions.move_selection_next(prompt)
+    end
+  end
+  -- Select the row `match` accepts in the current list, then press Tab on it.
+  local function tab_row(match, key)
+    select_row(match)
+    return press(key or "<Tab>")
+  end
+  -- A key that must do nothing: no error, the input as it was, the selection where it was, and no
+  -- multi-selection (Telescope's own Tab and S-Tab toggle one and move on).
+  local function does_nothing(key)
+    local input, row = input_line(), picker:get_selection_row()
+    local ok, err = press(key)
+    local moved = picker:get_selection_row() ~= row
+    return ok and input_line() == input and #picker:get_multi_selection() == 0 and not moved,
+      vim.inspect({
+        err = err,
+        input = input_line(),
+        multi = #picker:get_multi_selection(),
+        moved = moved,
+      })
+  end
+  local function is_text(text)
+    return function(item)
+      return item.text == text
+    end
+  end
+
+  type_text(picker, prompt, "f ")
+  tab_row(is_text("src/"))
+  check(
+    "tab on a folder puts its path in the input and lists its content",
+    input_line() == picker.prompt_prefix .. "f src/" and has_display(rows_of(picker), "widget.h"),
+    vim.inspect(input_line())
+  )
+  tab_row(is_text("widget.h"))
+  check(
+    "tab on a file puts its name in the input and opens nothing",
+    input_line() == picker.prompt_prefix .. "f src/widget.h"
+      and vim.api.nvim_buf_is_valid(prompt)
+      and state.get_current_picker(prompt) ~= nil,
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "src/")
+  tab_row(is_text("widget.cpp"))
+  check(
+    "tab in the default view keeps the input free of a prefix",
+    input_line() == picker.prompt_prefix .. "src/widget.cpp",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, ": write")
+  tab_row(is_text("write"))
+  check(
+    "tab on a command name puts it in the input, with a space",
+    input_line() == picker.prompt_prefix .. ": write ",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, ": set tabst")
+  local wanted
+  tab_row(function(item)
+    wanted = item.prompt
+    return item.prompt ~= nil
+  end)
+  check(
+    "tab on a completion row gives what enter would",
+    wanted ~= nil and input_line() == picker.prompt_prefix .. wanted,
+    vim.inspect({ input_line(), wanted })
+  )
+  type_text(picker, prompt, "? ")
+  tab_row(function(item)
+    return item.tag == "c"
+  end)
+  check(
+    "tab on a prefix row puts the prefix in the input",
+    input_line() == picker.prompt_prefix .. "c ",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "c ")
+  check("tab on a hint does nothing", does_nothing("<Tab>"))
+  type_text(picker, prompt, "f zzzzqqq/", true)
+  check("tab on an empty list does nothing", does_nothing("<Tab>"))
+  type_text(picker, prompt, "f ")
+  select_row(is_text("src/"))
+  check("shift-tab does nothing", does_nothing("<S-Tab>"))
+  select_row(is_text("src/"))
+  check(
+    "tab on a row with nothing to complete does nothing",
+    (function()
+      -- A symbol row has no `complete`, `query` or `prompt`.
+      type_text(picker, prompt, "b ")
+      return does_nothing("<Tab>")
+    end)()
+  )
+
   rows = type_text(picker, prompt, "src/wid")
   check("a typed path narrows inside it", has_display(rows, "widget.cpp") and #rows == 2)
   rows = type_text(picker, prompt, "4")

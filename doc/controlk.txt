@@ -160,6 +160,17 @@ File system (`f`)                                *controlk-source-filesystem*
     directory goes into it, putting `src/` in the prompt. Hidden entries are
     listed. It does not create files.
 
+    Tab completes the prompt with the selected row, as a shell completes a
+    name: a folder becomes `src/` and its content is listed, a file becomes
+    `src/widget.h` and nothing opens. Tab does the same for a command name in
+    `:` (it puts the name and a space, so its arguments follow), for the
+    completions of `:` and `lua`, and for the prefix rows of `?`. On any other
+    row, and on a hint, Tab does nothing, and so does <S-Tab>: the locator has
+    a single selection, so Tab does not toggle one as Telescope's own does.
+    These two keys take over your own Telescope mappings for them inside the
+    locator. A name with `$` or `{}` in it is taken as it is typed; only a
+    leading `~` or `$HOME` is expanded.
+
 Ex commands (`:`)                                  *controlk-source-commands*
     Every Ex command, with the definition of user commands. Enter puts
     `:name ` on the command line, ready for arguments. The first row runs
@@ -331,6 +342,9 @@ An item is a plain table. Every field is optional except `text`:
   `ordinal`      the text fuzzy matching uses; default: `text` and `detail`
   `hint`         true for a message row; Enter does nothing
   `prompt`       Enter puts this text in the prompt instead of acting
+  `query`        Enter and Tab put this text after the prefix instead of
+                 acting (a folder in `f`: `src/`)
+  `complete`     Tab puts this text after the prefix; Enter still acts
   `pinned`       true ranks the row before every unpinned row
   `value`        the value a source with `set` applies; default: `text`
   `source`       set by controlk to the id of the row's source; a source's

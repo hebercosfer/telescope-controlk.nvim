@@ -55,6 +55,53 @@ describe("filesystem source", function()
     assert.are.equal(root .. "/lua/", find(list(root .. "/"), "lua/").query)
   end)
 
+  it("gives a file its complete text and a folder its query", function()
+    local items = list("")
+    assert.are.equal("README.md", find(items, "README.md").complete)
+    assert.is_nil(find(items, "lua/").complete)
+    assert.are.equal("lua/", find(items, "lua/").query)
+  end)
+
+  it("keeps the typed folder in complete", function()
+    assert.are.equal("lua/init.lua", find(list("lua/"), "init.lua").complete)
+  end)
+
+  it("takes names with $, braces, spaces and brackets literally", function()
+    local names = { "$x.lua", "{a,b}.lua", "a b.lua", "[id].lua" }
+    for _, name in ipairs(names) do
+      vim.fn.writefile({}, root .. "/lua/" .. name)
+    end
+    local items = list("lua/")
+    for _, name in ipairs(names) do
+      assert.are.equal("lua/" .. name, find(items, name).complete, name)
+    end
+    -- expand() would turn "$x" into nothing, and every file in lua/ would match.
+    local typed = list("lua/$x")
+    assert.are.equal(1, #typed)
+    assert.are.equal("$x.lua", typed[1].text)
+  end)
+
+  it("expands a leading ~", function()
+    -- Windows reads the home folder from USERPROFILE.
+    local home, profile = vim.env.HOME, vim.env.USERPROFILE
+    vim.env.HOME, vim.env.USERPROFILE = root, root
+    local ok, items = pcall(list, "~/")
+    vim.env.HOME, vim.env.USERPROFILE = home, profile
+    assert.is_true(ok, items)
+    assert.is_not_nil(find(items, "README.md"))
+  end)
+
+  it("lists the home folder for a lone ~, keeping ~/ in what it lists", function()
+    local home, profile = vim.env.HOME, vim.env.USERPROFILE
+    vim.env.HOME, vim.env.USERPROFILE = root, root
+    local ok, items = pcall(list, "~")
+    vim.env.HOME, vim.env.USERPROFILE = home, profile
+    assert.is_true(ok, items)
+    assert.is_not_nil(find(items, "README.md"))
+    assert.are.equal("~/lua/", find(items, "lua/").query)
+    assert.are.equal("~/README.md", find(items, "README.md").complete)
+  end)
+
   it("lists nothing, without an error, for a directory that does not exist", function()
     vim.v.errmsg = ""
     assert.are.same({}, list("nothere/"))

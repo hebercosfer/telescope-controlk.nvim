@@ -15,6 +15,21 @@ describe("commands source", function()
     assert.is_nil(items[1].pinned)
   end)
 
+  it("gives a command name its complete text", function()
+    local found
+    for _, item in ipairs(list("")) do
+      if item.text == "write" then
+        found = item
+      end
+    end
+    assert.is_not_nil(found)
+    assert.are.equal("write ", found.complete)
+  end)
+
+  it("gives the run row no complete text", function()
+    assert.is_nil(list("let g:controlk_probe = 42")[1].complete)
+  end)
+
   it("puts a row that runs the typed command first", function()
     local items = list("let g:controlk_probe = 42")
     assert.are.equal(":let g:controlk_probe = 42", items[1].text)
