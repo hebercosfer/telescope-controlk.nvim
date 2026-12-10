@@ -425,6 +425,23 @@ local function lsp_and_cmake()
     input_line() == picker.prompt_prefix .. ": write ",
     vim.inspect(input_line())
   )
+  local function is_run(item)
+    return item.detail == "run"
+  end
+  type_text(picker, prompt, ": wri")
+  tab_row(is_run)
+  check(
+    "tab on the run row of : completes the best command, with a space",
+    input_line() == picker.prompt_prefix .. ": write ",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "lua vim.ap")
+  tab_row(is_run)
+  check(
+    "tab on the run row of lua completes the best match",
+    input_line() == picker.prompt_prefix .. "lua vim.api",
+    vim.inspect(input_line())
+  )
   type_text(picker, prompt, ": set tabst")
   local wanted
   tab_row(function(item)
