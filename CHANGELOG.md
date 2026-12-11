@@ -7,23 +7,7 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
-### Changed
-
-- `f` and the default view find files fuzzily across the project, as Telescope's `find_files`
-  does: `f wdgt` and `wdgt` find `src/widget.h`. They use `p`'s list, with its `files.hidden` and
-  `files.ignored`. A path still browses one folder at a time, as a shell completes one: `.`,
-  `..`, text that starts with `./`, `../` or `/` (or a drive letter), text that ends with `/`, and a
-  name after the slash of a folder that exists (`src/wid`, `~/notes/x`, `build/CM`). Outside a
-  git project, where the root is the current directory, names browse too.
-- The default view lists the prefixes the text could become first, pinned, and the files below,
-  instead of the prefixes alone: `c` lists `c`, `cm`, `cmo` and `ct`, then the files that match.
-- The default view shows each source's rows as soon as that source answers, instead of once
-  every source has: a slow source no longer holds up the others, and keys typed meanwhile are
-  searched at once instead of waiting their turn. Rows keep the order of `default_sources`, so a
-  late row may rank above those shown; the selection then goes back to the first row, unless you
-  moved it since you last typed. The project's file list starts loading when the locator opens,
-  and long lists are handed over a few thousand rows at a time, so typing stays smooth in a
-  project of 50k files.
+## [0.3.0] - 2026-12-11
 
 ### Added
 
@@ -50,6 +34,21 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Changed
 
+- `f` and the default view find files fuzzily across the project, as Telescope's `find_files`
+  does: `f wdgt` and `wdgt` find `src/widget.h`. They use `p`'s list, with its `files.hidden` and
+  `files.ignored`. A path still browses one folder at a time, as a shell completes one: `.`,
+  `..`, text that starts with `./`, `../` or `/` (or a drive letter), text that ends with `/`, and a
+  name after the slash of a folder that exists (`src/wid`, `~/notes/x`, `build/CM`). Outside a
+  git project, where the root is the current directory, names browse too.
+- The default view lists the prefixes the text could become first, pinned, and the files below,
+  instead of the prefixes alone: `c` lists `c`, `cm`, `cmo` and `ct`, then the files that match.
+- The default view shows each source's rows as soon as that source answers, instead of once
+  every source has: a slow source no longer holds up the others, and keys typed meanwhile are
+  searched at once instead of waiting their turn. Rows keep the order of `default_sources`, so a
+  late row may rank above those shown; the selection then goes back to the first row, unless you
+  moved it since you last typed. The project's file list starts loading when the locator opens,
+  and long lists are handed over a few thousand rows at a time, so typing stays smooth in a
+  project of 50k files.
 - The CMake sources never run cmake by themselves. Before, a build folder with no CMake model was
   configured again silently, which rewrote the cache of a folder an IDE had configured and could
   start a rebuild. Now such a folder gets a "Reload CMake model" row that runs cmake when chosen,
@@ -93,6 +92,15 @@ a feature or a breaking change is a minor version, a fix is a patch.
   Enter set, at once. Before, the label stayed on the earlier value until the first keystroke,
   because Telescope paints the rows it cached; they are now refreshed once, with the selection
   kept on its row.
+
+### Compatibility
+
+The release gate tests these pairs on Linux and Windows, and the third one on macOS:
+
+- Neovim 0.10.4 and Telescope v0.1.9
+- Neovim 0.11.7 and Telescope v0.2.0
+- Neovim 0.12.7 and Telescope v0.2.2
+- Neovim stable (the newest release, 0.13.0 today) and Telescope master
 
 ## [0.2.0] - 2026-12-07
 
