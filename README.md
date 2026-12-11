@@ -25,6 +25,16 @@ CI tests these pairs on every change:
 | 0.12.7 | v0.2.2 |
 | stable (the newest release) | master |
 
+### Windows and macOS: reports welcome
+
+controlk is used every day on Linux, and each release is tried by hand there. Every release also
+runs the full test suite on Windows (the four pairs above) and on macOS (Neovim 0.12.7 with
+Telescope v0.2.2), but nobody has tried controlk by hand on either yet, and on Windows the tests
+skip the rows that open a terminal (`!`, `cm` builds and `ct` tests). If you use controlk on
+Windows or macOS, a short report of what works and what does not would help a lot: please
+[open an issue](https://github.com/hebercosfer/telescope-controlk.nvim/issues). Thank you in
+advance to everyone who tries it.
+
 ## Install
 
 ```lua
