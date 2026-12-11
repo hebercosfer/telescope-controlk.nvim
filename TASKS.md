@@ -76,13 +76,6 @@ both designs in one brainstorm.
   about 10k files, the first rows appear before the slowest source has answered, and the
   existing tests pass.
 
-- **T29. Try `!`, `cm` and `ct` by hand on Windows, with a UI.** CI skips the rows that open a
-  terminal on Windows, because headless Neovim segfaults at random while a terminal job ends, and
-  `!` did not work there until a fix just before 0.1.0 (cmd.exe has no `-c`). Nobody has run them in
-  a real Windows Neovim. A check, not code: run them, write down what works and what breaks (in this
-  file or the CHANGELOG), and fix what breaks. Acceptance: the result is written down, and every
-  failure has a fix or a task.
-
 ## Backlog, in order
 
 - **T22. Prefix badge in the prompt.** Once a prefix and its space are typed (`c Widget`), show
@@ -172,6 +165,14 @@ both designs in one brainstorm.
   the highlight; and how it meets T22's badge, which also draws inline in the prompt. Acceptance:
   harness checks that `: wri` shows `te ` dimmed after the cursor, that Tab accepts it, and that
   typing a character that no longer matches hides it.
+
+- **T29. Try `!`, `cm` and `ct` by hand on Windows, with a UI.** Dropped from 0.3 by the owner on
+  2026-12-11: the release relies on the CI legs, and the README asks Windows and macOS users for
+  reports. CI skips the rows that open a terminal on Windows, because headless Neovim segfaults at
+  random while a terminal job ends, and `!` did not work there until a fix just before 0.1.0
+  (cmd.exe has no `-c`). Nobody has run them in a real Windows Neovim. A check, not code: run them,
+  write down what works and what breaks (in this file or the CHANGELOG), and fix what breaks.
+  Acceptance: the result is written down, and every failure has a fix or a task.
 
 ## Known limitations
 
