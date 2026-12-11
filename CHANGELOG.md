@@ -38,6 +38,9 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 - A row whose text holds a newline (an `=` result that `vim.inspect` spreads over lines) is drawn
   on one line. Telescope cannot draw a newline, and its fallback lost rows of a descending list.
+- On Neovim 0.10, `:checkhealth controlk` run from a git project no longer misses the running
+  language server: a buffer named by a URI (`health://`, `term://`, `oil://`) now counts as being
+  in the cwd, where its project root came out as `.` before.
 - A folder or file name with `$` or `{}` in it is taken as typed in `f` (`pages/$x` is no longer
   turned into `pages/`), and Enter opens that file, not the one an environment variable of the same
   name points to. Only a leading `~`, `~user` or `$NAME` (when set) is expanded, `f ~` lists the
