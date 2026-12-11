@@ -206,6 +206,37 @@ function M.collect(sources, query, ctx, done, timeout_ms)
   end
 end
 
+--- Ask several sources at once, and hand over each one's items as soon as it answers (or gives
+--- up, see `call_source`), with the source's place in `sources`. An answer given during the
+--- source's own call is handed over once that call has returned, so an error raised while
+--- handling it is not taken for the source's error. A later answer is handed over on the main
+--- loop: a source may answer from a job's callback, which runs in a fast event.
+---@param sources table[]
+---@param query string
+---@param ctx table
+---@param on_items fun(index: integer, items: table[])
+---@param timeout_ms integer|nil
+function M.stream(sources, query, ctx, on_items, timeout_ms)
+  for index, source in ipairs(sources) do
+    local returned, held = false, nil
+    M.call_source(source, query, ctx, function(items)
+      if not returned then
+        held = items
+      elseif vim.in_fast_event() then
+        vim.schedule(function()
+          on_items(index, items)
+        end)
+      else
+        on_items(index, items)
+      end
+    end, timeout_ms)
+    returned = true
+    if held then
+      on_items(index, held)
+    end
+  end
+end
+
 --- Carry out the default action for a picked item.
 ---@param item table
 function M.act(item)

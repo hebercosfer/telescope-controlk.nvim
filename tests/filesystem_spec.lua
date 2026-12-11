@@ -193,6 +193,30 @@ describe("filesystem source", function()
     assert.is_true(rawequal(first, second))
   end)
 
+  it("prefetches the fuzzy rows in a git project, so the first name finds them ready", function()
+    vim.fn.mkdir(root .. "/.git", "p")
+    local ctx =
+      { root = root, cache = {}, config = { files = { hidden = false, ignored = false } } }
+    filesystem.prefetch(ctx)
+    vim.wait(5000, function()
+      return ctx.cache["filesystem:fuzzy"] ~= nil and ctx.cache["filesystem:fuzzy"].ready
+    end, 10)
+    local got
+    filesystem.items("ini", ctx, function(items)
+      got = items
+    end)
+    -- Ready: the rows come back during the call.
+    assert.is_not_nil(got)
+    assert.is_not_nil(find(got, "lua/init.lua"))
+  end)
+
+  it("prefetches nothing outside a git project, where names browse", function()
+    local ctx =
+      { root = root, cache = {}, config = { files = { hidden = false, ignored = false } } }
+    filesystem.prefetch(ctx)
+    assert.are.same({}, ctx.cache)
+  end)
+
   it("lists the root for a lone dot, keeping ./ in what it lists", function()
     local items = list(".")
     assert.is_not_nil(find(items, "README.md"))

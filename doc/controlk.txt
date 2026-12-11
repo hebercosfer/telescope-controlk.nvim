@@ -119,6 +119,13 @@ Default view                                            *controlk-default-view*
     that line as `l` does. `default_sources` sets this: the default is `{
     "filesystem", "lines" }`. To search open buffers and every project file
     instead, set `default_sources = { "buffers", "files", "lines" }`.
+    The sources are asked at once, and each one's rows show as soon as it
+    answers: a slow source holds up neither the others nor your typing. Rows
+    keep the order of `default_sources`, so a row that joins late may rank
+    above the ones shown, and the selection goes back to the first row,
+    unless you have moved it since you last typed. The project's file list
+    starts loading when the locator opens, and a long list is handed over a
+    few thousand rows at a time, so typing stays smooth in a large project.
 
 Help and the prefix list (`?`)                       *controlk-source-help*
     `?` alone, without a space, lists every configured prefix, as an empty
@@ -338,9 +345,9 @@ as the picker). Callbacks of |vim.system()| run in a fast event: wrap
 
 A source that raises an error does not break the locator: the error is
 notified, and a hint row names the source. Only the first `done` counts. In
-the default view, where several sources are listed together, a source that
-has not called `done` within 5 seconds is shown as a hint, and the others are
-listed without it.
+the default view, where several sources are listed together, each source's
+rows show as soon as it calls `done`, and a source that has not called it
+within 5 seconds is shown as a hint.
 
 An item is a plain table. Every field is optional except `text`:
 
