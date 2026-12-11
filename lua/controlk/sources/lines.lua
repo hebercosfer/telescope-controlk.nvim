@@ -21,6 +21,9 @@ return {
         lnum = lnum,
         col = col,
         passthrough = true,
+        -- In the default view a file whose path holds the number would rank first: a number
+        -- means the line.
+        pinned = true,
       },
     })
   end,

@@ -22,7 +22,11 @@ function source.rg_command(opts)
   return cmd
 end
 
-function source.items(_, ctx, done)
+--- The project's files, relative to `ctx.root`, listed once per activation: `p` and the fuzzy
+--- mode of `f` share the list (one `rg --files`, with `files.hidden` and `files.ignored`).
+---@param ctx table
+---@param done fun(paths: string[])
+function source.list(ctx, done)
   util.memo(ctx, "files", function(finish)
     local cmd
     if vim.fn.executable("rg") == 1 then
@@ -40,7 +44,11 @@ function source.items(_, ctx, done)
       end
       finish(paths)
     end)
-  end, function(paths)
+  end, done)
+end
+
+function source.items(_, ctx, done)
+  source.list(ctx, function(paths)
     local items = {}
     for _, rel in ipairs(paths) do
       table.insert(items, { text = rel, path = ctx.root .. "/" .. rel })

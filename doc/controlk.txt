@@ -18,7 +18,7 @@ CONTENTS                                                    *controlk-contents*
 One picker for everything, selected by a prefix, in the style of Qt Creator's
 Locator (Ctrl+K). It opens on the list of prefixes. Type a prefix and a space
 to switch to a source: project files, symbols, CMake targets, help, commands
-and more. Type anything else to browse the file system.
+and more. Type anything else to find files, fuzzily.
 
 Prefixes must be followed by a space: `c Widget` searches classes for `Widget`,
 while `c` on its own lists the prefixes that start with `c`. The longest matching prefix wins, so
@@ -77,7 +77,7 @@ Enter does the action listed. "Needs" lists what a source requires.
   b           open buffers                               open
   p           files in the project                       open            rg or git
   l           line, or line:column, in current buffer    jump
-  f           file system, prefix match on names         open, or enter
+  f           project files, fuzzy; a path browses       open, or enter
                                                          the directory
   ?           the prefixes, with their sources           puts prefix in
                                                          the prompt
@@ -112,12 +112,13 @@ stay right when you rename a prefix.
 Source reference
 
 Default view                                            *controlk-default-view*
-    Until a space is typed, the locator lists only prefixes (see
-    |controlk-prefix-suggestions|). Text that can become no prefix browses
-    the file system as `f` does, and a number jumps to that line as `l` does. `default_sources` sets this: the
-    default is `{ "filesystem", "lines" }`. To search open buffers and every
-    project file instead, set
-    `default_sources = { "buffers", "files", "lines" }`.
+    An empty prompt lists the prefixes (see |controlk-prefix-suggestions|).
+    Text with no prefix finds files as `f` does: fuzzily across the project,
+    or by browsing when the text is a path. The prefixes the text could still
+    become come first, pinned, and the files below them. A number jumps to
+    that line as `l` does. `default_sources` sets this: the default is `{
+    "filesystem", "lines" }`. To search open buffers and every project file
+    instead, set `default_sources = { "buffers", "files", "lines" }`.
 
 Help and the prefix list (`?`)                       *controlk-source-help*
     `?` alone, without a space, lists every configured prefix, as an empty
@@ -133,11 +134,11 @@ Help and the prefix list (`?`)                       *controlk-source-help*
     Enter on a section or a tag opens the help.
 
 Prefix suggestions                                *controlk-prefix-suggestions*
-    The locator opens on the list of prefixes and shows only prefixes until a
-    space is typed. A partly typed prefix narrows it: `c` lists `c`, `cm`,
-    `cmo` and `ct`. Enter on a suggestion works as in the `?` list. Text that
-    can become no prefix (`con`, `src/`, `42`) shows the default view,
-    |controlk-default-view|.
+    The locator opens on the list of prefixes. A partly typed prefix narrows
+    it: `c` lists `c`, `cm`, `cmo` and `ct` first, pinned, and below them what
+    the default view finds for `c` (|controlk-default-view|). Enter on a
+    suggestion works as in the `?` list. Text that can become no prefix
+    (`con`, `src/`, `42`) shows only the default view.
 
 Open buffers (`b`)                                  *controlk-source-buffers*
     Listed buffers, most recently used first. `[+]` marks a modified buffer.
@@ -154,11 +155,19 @@ Line in current document (`l`)                        *controlk-source-lines*
     `l 42` jumps to line 42, `l 42:7` to line 42, column 7.
 
 File system (`f`)                                *controlk-source-filesystem*
-    One directory at a time, starting at the project root. Typing narrows by
-    the start of each name, ignoring case. A typed path is followed:
-    `src/wid`, `~/notes/`, `/etc/`. Enter on a file opens it; Enter on a
-    directory goes into it, putting `src/` in the prompt. Hidden entries are
-    listed. It does not create files.
+    A name, or part of one, is found fuzzily among the project's files, as
+    Telescope's `find_files` finds it: `f wdgt` finds `src/widget.h`. The list
+    is the one `p` uses, from the project root, with the same `files.hidden`
+    and `files.ignored`. A path browses one folder at a time instead, as a
+    shell completes one: an empty prompt, `.`, `..`, text that starts with
+    `./`, `../` or `/` (or a drive letter), text that ends with `/`, and a
+    name after the slash of a folder that exists: `src/wid`, `~/notes/x`,
+    `build/CM`. Browsing narrows by the start of each name, ignoring case, and
+    lists hidden entries, so it also reaches folders that `p` leaves out.
+    Outside a git project the root is the current directory, and names browse
+    it too: listing every file under a home folder or /usr would be slow.
+    Enter on a file opens it; Enter on a directory goes into it, putting
+    `src/` in the prompt. It does not create files.
 
     Tab completes the prompt with the selected row, as a shell completes a
     name: a folder becomes `src/` and its content is listed, a file becomes
@@ -171,7 +180,9 @@ File system (`f`)                                *controlk-source-filesystem*
     the locator has a single selection, so Tab does not toggle one as
     Telescope's own does. These two keys take over your own Telescope mappings
     for them inside the locator. A name with `$` or `{}` in it is taken as it
-    is typed; only a leading `~` or `$HOME` is expanded.
+    is typed; only a leading `~`, `~user` or `$NAME` (when set) is expanded.
+    In the default view, a name that reads as a prefix and a space (`c
+    notes.txt`) is written as `./c notes.txt`, so it stays a file.
 
 Ex commands (`:`)                                  *controlk-source-commands*
     Every Ex command, with the definition of user commands. Enter puts
