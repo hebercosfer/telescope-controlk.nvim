@@ -9,18 +9,6 @@ Work the list from the top. A new item that is a must or a should goes in at its
 order; anything else goes to the end of the Backlog. Where an item says "decide with" another, do
 both designs in one brainstorm.
 
-## 0.3, must do
-
-- **T23. Builtin sources: the follow-ups from #36's review.** `oldfiles` reads `v:oldfiles`
-  and checks each file on disk on every keystroke; compute the list once per activation with
-  `util.memo`, as the other builtins do. `colorscheme` re-applies its `ignore_builtins` filter on
-  every keystroke; filter once, inside the memoized list. `util.memo` marks an entry ready only
-  when `compute` finishes, so a `cwd` function that raises, or a request that fails to send,
-  leaves that list empty until the locator is reopened; finish the entry with a hint instead.
-  Say plainly in the doc that the `filetypes` preview sets 'filetype', which runs the FileType
-  autocommands. Acceptance: unit specs for a raising `cwd` (a hint, then a working list once it
-  stops raising) and for `oldfiles` read once per activation; the existing tests pass.
-
 ## Backlog, in order
 
 - **T22. Prefix badge in the prompt.** Once a prefix and its space are typed (`c Widget`), show
