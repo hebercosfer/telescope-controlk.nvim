@@ -94,15 +94,14 @@ local function fuzzy(ctx, done)
   end, done)
 end
 
-function M.items(query, ctx, done)
+--- List one folder: the entries of the typed path's folder whose name starts with what follows
+--- its last slash, folders first. `f` does this for a path; `cm -B` always does, for folders.
+function M.browse(query, ctx, done)
   query = separators(query)
   -- A lone "~", "$HOME", "." or ".." is a folder, not a name in its parent: list what is inside,
   -- and keep it as typed, so that "f ~" and Tab on a folder gives "f ~/Workspace/".
   if query == "~" or query == "$HOME" or query == "." or query == ".." then
     query = query .. "/"
-  end
-  if M.mode(query, ctx.root) == "fuzzy" and in_project(ctx.root) then
-    return fuzzy(ctx, done)
   end
   -- "./" names the project root itself: left out of the path, kept in what was typed.
   local expanded = expand_head((query:gsub("^%./", "")))
@@ -147,6 +146,13 @@ function M.items(query, ctx, done)
     return a.text < b.text
   end)
   done(items)
+end
+
+function M.items(query, ctx, done)
+  if M.mode(separators(query), ctx.root) == "fuzzy" and in_project(ctx.root) then
+    return fuzzy(ctx, done)
+  end
+  M.browse(query, ctx, done)
 end
 
 return M

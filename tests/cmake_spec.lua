@@ -119,3 +119,262 @@ describe("cmake.configure_command", function()
     )
   end)
 end)
+
+-- The build folder: the store, the resolver, the candidates of the message box and `-B`. HOME
+-- (and USERPROFILE) point at a temporary folder, so the real ~/.controlk is never touched.
+describe("cmake build folder", function()
+  local store = require("controlk.cmake_store")
+  local home, saved_home, saved_profile
+
+  local function realpath(path)
+    return vim.fs.normalize(vim.uv.fs_realpath(path) or path)
+  end
+
+  before_each(function()
+    saved_home, saved_profile = vim.env.HOME, vim.env.USERPROFILE
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    home = realpath(dir)
+    vim.env.HOME = home
+    vim.env.USERPROFILE = home
+  end)
+
+  after_each(function()
+    vim.env.HOME = saved_home
+    vim.env.USERPROFILE = saved_profile
+    vim.fn.delete(home, "rf")
+  end)
+
+  local function folder(path)
+    vim.fn.mkdir(home .. "/" .. path, "p")
+    return realpath(home .. "/" .. path)
+  end
+
+  -- A project: a folder with a CMakeLists.txt.
+  local function project(path)
+    local dir = folder(path)
+    vim.fn.writefile({ "project(x)" }, dir .. "/CMakeLists.txt")
+    return dir
+  end
+
+  -- A configured build folder: a CMakeCache.txt naming the source folder it was made for.
+  local function configured(path, source)
+    local dir = folder(path)
+    vim.fn.writefile({
+      "# This is the CMakeCache file.",
+      "CMAKE_GENERATOR:INTERNAL=Ninja",
+      "CMAKE_HOME_DIRECTORY:INTERNAL=" .. source,
+    }, dir .. "/CMakeCache.txt")
+    return dir
+  end
+
+  local function cfg(build_dir)
+    return { cmake = { build_dir = build_dir } }
+  end
+
+  describe("build_dir_for", function()
+    it("takes the saved folder first, then cmake.build_dir, then the search", function()
+      local root = project("proj")
+      configured("proj/build", root)
+      assert.are.same({ root .. "/build", "found" }, { cmake.build_dir_for(root, cfg(nil)) })
+      assert.are.same({ root .. "/out", "config" }, { cmake.build_dir_for(root, cfg("out")) })
+      store.set(root, "../proj-build")
+      assert.are.same({ home .. "/proj-build", "store" }, { cmake.build_dir_for(root, cfg("out")) })
+    end)
+
+    it("gives nothing when no folder is saved, set or found", function()
+      local root = project("proj")
+      local dir, from, err = cmake.build_dir_for(root, cfg(nil))
+      assert.is_nil(dir)
+      assert.is_nil(from)
+      assert.is_nil(err)
+    end)
+
+    it("gives the store's problem instead of raising", function()
+      local root = project("proj")
+      configured("proj/build", root)
+      vim.fn.mkdir(home .. "/.controlk", "p")
+      vim.fn.writefile({ "{" }, store.file())
+      local dir, _, err = cmake.build_dir_for(root, cfg(nil))
+      assert.is_nil(dir)
+      assert.is_truthy(err:find("cmake_build.json", 1, true))
+    end)
+  end)
+
+  describe("find_root", function()
+    it("prefers the project whose build folder is saved", function()
+      local outer = project("outer")
+      local inner = project("outer/sub")
+      configured("outer/build", outer)
+      assert.are.equal(outer, cmake.find_root(inner, cfg(nil)))
+      store.set(inner, "../../sub-build")
+      assert.are.equal(inner, cmake.find_root(inner, cfg(nil)))
+    end)
+
+    -- A build folder outside the project is not found by the search, so before one is saved no
+    -- root has a build folder: the project is then its top CMakeLists.txt, the one CMake is
+    -- configured from, not src/'s, and not one above the git project.
+    it("with no build folder yet, is the top CMakeLists.txt inside the git project", function()
+      project("ws")
+      local app = project("ws/app")
+      vim.fn.mkdir(app .. "/.git", "p")
+      local src = project("ws/app/src")
+      assert.are.equal(app, cmake.find_root(src, cfg(nil)))
+      assert.are.equal(app, cmake.find_root(app, cfg(nil)))
+    end)
+  end)
+
+  describe("cache_home", function()
+    it("reads CMAKE_HOME_DIRECTORY from the cache", function()
+      local root = project("proj")
+      local dir = configured("proj-build", root)
+      assert.are.equal(root, cmake.cache_home(dir))
+      assert.is_nil(cmake.cache_home(folder("empty")))
+    end)
+  end)
+
+  describe("candidates", function()
+    it("lists folders next to and inside the project that were configured for it", function()
+      local root = project("ws/app")
+      local other = project("ws/other")
+      local expected = {
+        configured("ws/build-app-Debug", root),
+        configured("ws/app-build", root),
+        configured("ws/app/build", root),
+        configured("ws/app/cmake-build-release", root),
+      }
+      configured("ws/build-other", other) -- configured for another project
+      folder("ws/build-empty") -- no cache
+      configured("ws/unrelated", root) -- not a build folder name
+      table.sort(expected)
+      assert.are.same(expected, cmake.candidates(root))
+    end)
+  end)
+
+  describe("parse_build_query", function()
+    it("is nil for a query that does not start with -B", function()
+      assert.is_nil(cmake.parse_build_query("widget"))
+      assert.is_nil(cmake.parse_build_query(""))
+      assert.is_nil(cmake.parse_build_query("-Bx"))
+    end)
+
+    it("splits -B, the folder and the target text", function()
+      assert.are.same({ dir = "", done = false, rest = "" }, cmake.parse_build_query("-B"))
+      assert.are.same({ dir = "", done = false, rest = "" }, cmake.parse_build_query("-B "))
+      assert.are.same(
+        { dir = "../bu", done = false, rest = "" },
+        cmake.parse_build_query("-B ../bu")
+      )
+      assert.are.same(
+        { dir = "../build", done = true, rest = "" },
+        cmake.parse_build_query("-B ../build ")
+      )
+      assert.are.same(
+        { dir = "../build", done = true, rest = "widget main" },
+        cmake.parse_build_query("-B  ../build  widget main")
+      )
+    end)
+  end)
+
+  describe("load_model", function()
+    local system, executable
+
+    before_each(function()
+      system, executable = vim.system, vim.fn.executable
+      vim.fn.executable = function()
+        return 1
+      end
+    end)
+
+    after_each(function()
+      vim.system, vim.fn.executable = system, executable
+    end)
+
+    local function load(root, build_dir)
+      local ran = {}
+      vim.system = function(cmd)
+        table.insert(ran, cmd)
+        error("load_model must not run anything")
+      end
+      local result
+      cmake.load_model({ cmake_root = root, config = cfg(build_dir), cache = {} }, function(state)
+        result = state
+      end)
+      return result, ran
+    end
+
+    it("asks for a build folder when none is found", function()
+      local root = project("proj")
+      local state, ran = load(root)
+      assert.is_true(state.choose)
+      assert.are.same({}, ran)
+    end)
+
+    it("never runs cmake on a folder that has a cache, and offers to reload", function()
+      local root = project("proj")
+      local dir = configured("proj/build", root)
+      local cache = dir .. "/CMakeCache.txt"
+      local before = vim.fn.readfile(cache)
+      local state, ran = load(root)
+      assert.is_true(state.reload)
+      assert.are.equal(dir, state.build_dir)
+      assert.are.same({}, ran)
+      assert.are.same(before, vim.fn.readfile(cache))
+    end)
+
+    it("offers to configure a folder with no cache", function()
+      local root = project("proj")
+      local state, ran = load(root, "out")
+      assert.is_true(state.configure)
+      assert.are.equal(root .. "/out", state.build_dir)
+      assert.are.same({}, ran)
+    end)
+
+    it("gives the store's problem as the error", function()
+      local root = project("proj")
+      vim.fn.mkdir(home .. "/.controlk", "p")
+      vim.fn.writefile({ "nope" }, store.file())
+      local state = load(root)
+      assert.is_truthy(state.error:find("cmake_build.json", 1, true))
+    end)
+  end)
+end)
+
+describe("cm -B", function()
+  local root
+
+  before_each(function()
+    root = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+    vim.fn.mkdir(root .. "/build-x", "p")
+    vim.fn.mkdir(root .. "/src", "p")
+    vim.fn.writefile({ "project(p)" }, root .. "/CMakeLists.txt")
+    vim.fn.writefile({}, root .. "/build.sh")
+    vim.system({ "git", "init", "-q" }, { cwd = root }):wait()
+  end)
+
+  after_each(function()
+    vim.fn.delete(root, "rf")
+  end)
+
+  -- In a git project `f` finds a bare name fuzzily, among files; `-B` wants folders, so it
+  -- always lists the folder, as `f` does for a path.
+  it("lists the folders that start with a bare name, in a git project too", function()
+    local items
+    local ctx = {
+      root = root,
+      cmake_root = root,
+      cache = {},
+      config = { files = { hidden = false, ignored = false } },
+    }
+    require("controlk.sources.cmake").cmake_targets.items("-B bu", ctx, function(result)
+      items = result
+    end)
+    vim.wait(5000, function()
+      return items ~= nil
+    end, 10)
+    local queries = vim.tbl_map(function(item)
+      return item.query or item.text
+    end, items)
+    assert.are.same({ "-B build-x/" }, queries)
+  end)
+end)

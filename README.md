@@ -188,9 +188,15 @@ reply looks cut at the server's result cap (`lsp.result_limit`). Since controlk 
 a C++ IDE, the help also covers clangd: it needs `compile_commands.json`, which the CMake
 "Configure project" item exports. `:h controlk-lsp` explains both.
 
-CMake sources use CMake's File API, so they work with Makefiles, Ninja and other generators. The
-build directory is the first one under the project that contains a `CMakeCache.txt`. If none
-exists, the picker offers a "Configure project" item.
+CMake sources use CMake's File API, so they work with Makefiles, Ninja and other generators. `cm`,
+`cmo` and `ct` share one build folder per project: the one saved for it, else `cmake.build_dir`,
+else the first folder under the project with a `CMakeCache.txt`. The first time none is found, a
+"Choose the build folder…" row asks with `vim.ui.select`, offering the folders configured for the
+project next to it and under it, a path, or a new folder. `cm -B ../build-app` saves one from the
+input. The choice is kept per project in `~/.controlk/cmake_build.json`, outside the project, so
+out-of-tree builds work. The locator never runs cmake by itself: a folder with no cache gets
+"Configure project", and one configured elsewhere with no CMake model yet gets "Reload CMake
+model". `:h controlk-cmake` has the details.
 
 ## Styles
 
@@ -286,7 +292,9 @@ require("telescope").setup({
       -- `p` also lists hidden (dotfiles) or git-ignored files. ignored needs rg.
       files = { hidden = false, ignored = false },
       lsp = { min_query = 1, result_limit = 100 },
-      cmake = { build_dir = nil }, -- or "build", or an absolute path
+      -- One build folder for every project ("build", or an absolute path); a folder saved per
+      -- project wins (`cm -B <dir>`, :h controlk-cmake).
+      cmake = { build_dir = nil },
       web = {
         engines = {
           -- The query itself as an address: `w neovim.io` opens https://neovim.io.

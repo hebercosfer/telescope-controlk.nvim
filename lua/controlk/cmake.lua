@@ -98,10 +98,11 @@ function M.read_model(build_dir)
 end
 
 --- Nearest directory at or above `dir` that holds a CMakeLists.txt. Prefers the
---- nearest one that already has a configured build directory.
+--- nearest one that has a build folder: saved for it, or configured (see build_dir_for).
 ---@param dir string
+---@param cfg table|nil the resolved configuration
 ---@return string|nil
-function M.find_root(dir)
+function M.find_root(dir, cfg)
   local roots = {}
   for _, file in
     ipairs(
@@ -111,11 +112,23 @@ function M.find_root(dir)
     table.insert(roots, vim.fs.dirname(file))
   end
   for _, root in ipairs(roots) do
-    if #M.build_dirs(root) > 0 then
+    local build_dir, from = M.build_dir_for(root, cfg)
+    if build_dir and (from == "store" or M.has_cache(build_dir)) then
       return root
     end
   end
-  return roots[1]
+  -- No build folder yet (one outside the project is not searched for): the top CMakeLists.txt
+  -- inside the git project, which CMake is configured from; a subfolder's is part of it.
+  local top = vim.fs.root(dir, { ".git" })
+  top = top and vim.fs.normalize(top)
+  local pick = roots[1]
+  for _, root in ipairs(roots) do
+    local r = vim.fs.normalize(root)
+    if not top or r == top or vim.startswith(r, top .. "/") then
+      pick = root
+    end
+  end
+  return pick
 end
 
 -- The names of the directories in `dir` (symbolic links to directories included).
@@ -164,6 +177,42 @@ function M.build_dirs(root)
   return found
 end
 
+---@param dir string
+---@return boolean whether `dir` holds a CMakeCache.txt
+function M.has_cache(dir)
+  return vim.uv.fs_stat(dir .. "/CMakeCache.txt") ~= nil
+end
+
+--- The source folder a build folder was configured for: CMAKE_HOME_DIRECTORY in its cache.
+---@param dir string
+---@return string|nil
+function M.cache_home(dir)
+  local fd = io.open(dir .. "/CMakeCache.txt", "rb")
+  if not fd then
+    return nil
+  end
+  local home
+  for line in fd:lines() do
+    home = line:match("^CMAKE_HOME_DIRECTORY:[^=]*=(.*)$")
+    if home then
+      break
+    end
+  end
+  fd:close()
+  return home and vim.trim(home) or nil
+end
+
+--- Whether two paths name the same folder: real paths, forward slashes.
+---@param a string
+---@param b string
+---@return boolean
+function M.same_dir(a, b)
+  local function real(path)
+    return vim.fs.normalize(vim.uv.fs_realpath(path) or path, { expand_env = false })
+  end
+  return real(a) == real(b)
+end
+
 ---@param root string
 ---@param configured string|nil cfg.cmake.build_dir
 ---@return string|nil
@@ -176,6 +225,83 @@ function M.resolve_build_dir(root, configured)
   return M.build_dirs(root)[1]
 end
 
+local function build_dir_for(root, cfg)
+  local saved, err = require("controlk.cmake_store").get(root)
+  if err then
+    return nil, nil, err
+  end
+  if saved then
+    return saved, "store"
+  end
+  local configured = cfg and cfg.cmake and cfg.cmake.build_dir
+  if type(configured) == "string" and configured ~= "" then
+    return M.resolve_build_dir(root, configured), "config"
+  end
+  local found = M.build_dirs(root)[1]
+  if found then
+    return found, "found"
+  end
+end
+
+--- The build folder of a CMake project, and where it comes from: the folder saved for the
+--- project ("store"), `cmake.build_dir` ("config"), or the first configured folder under the
+--- project ("found"). Never raises: a problem (an unreadable store) is the third value.
+---@param root string the CMake root
+---@param cfg table|nil the resolved configuration
+---@return string|nil dir
+---@return "store"|"config"|"found"|nil from
+---@return string|nil err
+function M.build_dir_for(root, cfg)
+  local ok, dir, from, err = pcall(build_dir_for, root, cfg)
+  if not ok then
+    return nil, nil, tostring(dir)
+  end
+  return dir, from, err
+end
+
+--- The folders the message box offers for a project: next to it (`../build*`,
+--- `../build-<name>-*`, `../<name>-build*`) and under it (the search of build_dirs), keeping
+--- those whose CMakeCache.txt was made for this project.
+---@param root string
+---@return string[] sorted
+function M.candidates(root)
+  local parent = vim.fs.dirname(root)
+  local name = vim.fs.basename(root)
+  local found = {}
+  for _, sub in ipairs(subdirs(parent)) do
+    if sub:find("^build") or sub:sub(1, #name + 6) == name .. "-build" then
+      local dir = parent .. "/" .. sub
+      if M.has_cache(dir) then
+        table.insert(found, dir)
+      end
+    end
+  end
+  vim.list_extend(found, M.build_dirs(root))
+  local kept, seen = {}, {}
+  for _, dir in ipairs(found) do
+    local home = M.cache_home(dir)
+    if not seen[dir] and home and M.same_dir(home, root) then
+      seen[dir] = true
+      table.insert(kept, dir)
+    end
+  end
+  table.sort(kept)
+  return kept
+end
+
+--- Split a query that starts with `-B`: `-B <dir> [target text]`. `done` tells whether the
+--- folder is followed by a space, so it is typed in full.
+---@param query string
+---@return { dir: string, done: boolean, rest: string }|nil nil for any other query
+function M.parse_build_query(query)
+  if query ~= "-B" and not query:find("^%-B%s") then
+    return nil
+  end
+  local after = query:sub(3):gsub("^%s+", "")
+  local dir, space, rest = after:match("^(%S*)(%s*)(.*)$")
+  return { dir = dir, done = dir ~= "" and space ~= "", rest = vim.trim(rest) }
+end
+
 --- The configure command. It also writes compile_commands.json, which clangd needs to index the
 --- whole project; without it the workspace symbol sources only see the files that are open.
 ---@param root string
@@ -185,11 +311,17 @@ function M.configure_command(root, build_dir)
   return { "cmake", "-S", root, "-B", build_dir, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON" }
 end
 
---- Run the configure command after writing the File API query, then call done(ok, stderr).
-function M.configure(root, build_dir, done)
+--- Ask CMake for the File API code model: the next configure of `build_dir` writes it.
+---@param build_dir string
+function M.write_query(build_dir)
   local query = build_dir .. "/.cmake/api/v1/query"
   vim.fn.mkdir(query, "p")
   vim.fn.writefile({}, query .. "/codemodel-v2")
+end
+
+--- Run the configure command after writing the File API query, then call done(ok, stderr).
+function M.configure(root, build_dir, done)
+  M.write_query(build_dir)
   vim.system(M.configure_command(root, build_dir), { text = true }, function(res)
     -- Runs in a fast event, but the caller reads the model with vim.fn: hop back to the main loop.
     vim.schedule(function()
@@ -198,7 +330,9 @@ function M.configure(root, build_dir, done)
   end)
 end
 
---- Load the CMake model for the session, configuring first when needed.
+--- Load the CMake model for the session. Never runs cmake: a folder with a cache and no model
+--- gets `reload` (a row re-runs cmake when asked), one with no cache `configure`, and a project
+--- with no build folder `choose`.
 --- Calls done(state) where state is { model, build_dir, root } or { error, ... }.
 ---@param ctx table
 ---@param done fun(state: table)
@@ -212,39 +346,37 @@ function M.load_model(ctx, done)
       return finish({ error = "cmake is not installed or not on PATH", root = root })
     end
 
-    local build_dir = M.resolve_build_dir(root, ctx.config.cmake.build_dir)
+    local build_dir, _, err = M.build_dir_for(root, ctx.config)
+    if err then
+      return finish({ error = err, root = root })
+    end
     if not build_dir then
       return finish({
-        error = "No configured build directory found",
+        error = "No build folder for " .. vim.fn.fnamemodify(root, ":~"),
         root = root,
-        build_dir = root .. "/build",
-        configure = true,
+        choose = true,
       })
     end
 
-    local model = M.read_model(build_dir)
-    if model then
+    local ok, model = pcall(M.read_model, build_dir)
+    if ok and model then
       return finish({ model = model, build_dir = build_dir, root = root })
     end
-
-    M.configure(root, build_dir, function(ok, stderr)
-      if not ok then
-        return finish({
-          error = "CMake configure failed: " .. vim.trim(stderr or ""),
-          root = root,
-          build_dir = build_dir,
-        })
-      end
-      local configured = M.read_model(build_dir)
-      if not configured then
-        return finish({
-          error = "configure produced no CMake model",
-          root = root,
-          build_dir = build_dir,
-        })
-      end
-      finish({ model = configured, build_dir = build_dir, root = root })
-    end)
+    local where = vim.fn.fnamemodify(build_dir, ":~")
+    if M.has_cache(build_dir) then
+      return finish({
+        error = where .. " has no CMake model yet",
+        root = root,
+        build_dir = build_dir,
+        reload = true,
+      })
+    end
+    finish({
+      error = where .. " is not configured",
+      root = root,
+      build_dir = build_dir,
+      configure = true,
+    })
   end, done)
 end
 

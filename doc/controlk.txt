@@ -298,6 +298,7 @@ CMake target definitions (`cmo`)                   *controlk-source-cmake_open*
 CTest tests (`ct`)                                *controlk-source-cmake_tests*
     See |controlk-cmake|. `cm` builds the target in a terminal, `cmo` jumps
     to the line that defines it, `ct` runs the test in a terminal.
+    `-B <dir>` chooses the build folder; see |controlk-cmake-build-dir|.
 
 ------------------------------------------------------------------------------
 Your own sources                                         *controlk-custom-sources*
@@ -597,12 +598,56 @@ completion({kind}, {opts})
 5. CMAKE                                                          *controlk-cmake*
 
 The CMake sources use CMake's File API, so they work with Makefiles, Ninja and
-other generators. The build directory is the first one under the project that
-contains a `CMakeCache.txt`. If none exists, the picker offers a "Configure
-project" item.
+other generators. The project is the nearest folder above the buffer whose
+`CMakeLists.txt` has a build folder, or, before any has one, the top folder
+with a `CMakeLists.txt` inside the git project (a subfolder's `CMakeLists.txt`
+is part of it). `cm`, `cmo` and `ct` share one build folder per project, the
+first of:
 
-Set `cmake.build_dir` to choose the directory explicitly. It can be a relative
-name such as "build", or an absolute path.
+1. the folder saved for the project, in `~/.controlk/cmake_build.json`;
+2. `cmake.build_dir`, the same for every project: a name relative to the
+   project, such as "build", or an absolute path;
+3. the first folder under the project with a `CMakeCache.txt`: `build*`,
+   `cmake-build-*`, then `build/*`.
+
+Choosing the build folder                           *controlk-cmake-build-dir*
+
+The first time, when none of these gives a folder, the list shows "Choose
+the build folder…". Enter asks with |vim.ui.select()| (telescope-ui-select,
+dressing and others replace it): the folders next to the project
+(`../build*`, `../<name>-build*`) and under it that CMake configured for
+this project, "Enter a path…" for another configured folder, and "New
+build folder…" for a folder to configure. The choice is saved and the
+locator opens again on the same prefix.
+
+`-B <dir> [target]` does the same from the input, in `cm`, `cmo` and `ct`.
+While the folder is typed, the folders that match are listed; Tab and Enter
+go into one. Once a folder is typed, the first row, "Use <dir> as the build
+folder for <project>", saves it and lists the targets again, keeping the
+text after the folder: `cm -B ../build-app widget` saves `../build-app` and
+shows `cm widget`. A folder name with a space goes through the message box.
+
+The file maps each project folder (its real path) to the folder as you
+entered it; a relative one is relative to the project, and `~` is your home
+(`$HOME`, `%USERPROFILE%` on Windows):
+>json
+    {
+      "/home/you/Workspace/app": "../build-app",
+      "/home/you/Workspace/lib": "/home/you/builds/lib"
+    }
+<
+It is yours to edit: remove an entry to be asked again. A file that is not
+valid JSON is reported, in the list and in |controlk-health|, and never
+overwritten.
+
+The locator never runs cmake by itself:
+- a folder without a `CMakeCache.txt` gets "Configure project", which runs
+  `cmake -S <project> -B <dir> -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` in a
+  terminal;
+- a folder with a cache but no File API model (configured by an IDE or a
+  shell) gets "Reload CMake model", which runs cmake there, in the
+  background, and lists again. It rewrites that folder's cache, so it waits
+  for you to ask.
 
 ==============================================================================
 6. STYLES                                                        *controlk-styles*
@@ -696,7 +741,9 @@ Every option is optional. These are the defaults, set through `telescope.setup`:
           -- Files in project (`p`): add hidden or git-ignored files.
           files = { hidden = false, ignored = false },
           lsp = { min_query = 1, result_limit = 100 },
-          cmake = { build_dir = nil }, -- or "build", or an absolute path
+          -- The build folder of every project, "build" or an absolute path. A
+          -- folder saved for a project wins; see |controlk-cmake|.
+          cmake = { build_dir = nil },
           web = {
             engines = {
               -- The query itself as an address: `w neovim.io` opens https://neovim.io.
@@ -750,13 +797,14 @@ invalid user sources) are reported as warnings when the extension is set up.
 `:checkhealth controlk`                                      *controlk-health*
     Checks the Neovim version, Telescope and plenary, the tools the sources
     use (rg or git, cmake, ctest), your options, and, for the current
-    project, whether clangd can find `compile_commands.json` and which
-    language servers answer workspace symbols. Run it first when a source
-    lists nothing.
+    project, the CMake build folder and where it comes from, whether clangd
+    can find `compile_commands.json` and which language servers answer
+    workspace symbols. Run it first when a source lists nothing.
 
 Lua:
 >lua
-    require("controlk").open(opts)   -- opts: telescope picker options
+    require("controlk").open(opts)   -- opts: telescope picker options, and
+                                     -- prompt: the text to start with ("cm ")
     require("controlk").setup(opts)  -- the same table as extensions.controlk
     require("controlk").config()     -- the resolved configuration
     require("controlk").errors()     -- what the last setup warned about
