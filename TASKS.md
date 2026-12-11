@@ -11,21 +11,6 @@ both designs in one brainstorm.
 
 ## 0.3, must do
 
-- **T25. CMake build folder, per project, for `cm`, `cmo` and `ct`.** `cmake.build_dir` is one
-  string for every project (absolute, or relative to the CMake root; `lua/controlk/cmake.lua`).
-  Without it, controlk looks only under the project root: `build*`, `cmake-build-*` and
-  `build/*`, the first with a `CMakeCache.txt`. A project that builds outside its tree, as the
-  owner's do, gets no `cm`, `cmo` or `ct`. `ct` takes its folder from the same place as `cm`
-  (`state.build_dir` after `load_model`, then `ctest --test-dir`), so one setting covers the
-  three; the owner wants it configurable for ctest too, and per project, not only in the global
-  config. To settle at the brainstorm: a function `build_dir(ctx)`, as `find_files` takes for
-  `cwd`; a per-project file, or CMake's own presets (`binaryDir` in `CMakePresets.json` or
-  `CMakeUserPresets.json`); or asking once and remembering the folder per project root. Two
-  places read the search by itself and must follow the setting: `find_root` picks the CMake root
-  by the build folders under it, and `:checkhealth` looks for `compile_commands.json` only under
-  the root. Acceptance: harness checks that `cm` lists targets and `ct` lists tests for a build
-  folder outside the project, set the new way, and that two projects get two folders.
-
 - **T23. Builtin sources: the follow-ups from #36's review.** `oldfiles` reads `v:oldfiles`
   and checks each file on disk on every keystroke; compute the list once per activation with
   `util.memo`, as the other builtins do. `colorscheme` re-applies its `ignore_builtins` filter on

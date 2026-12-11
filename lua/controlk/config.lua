@@ -84,8 +84,9 @@ M.defaults = {
     result_limit = 100,
   },
   cmake = {
-    -- Build directory, absolute or relative to the project root.
-    -- nil means: the first build directory with a CMakeCache.txt.
+    -- Build folder for every project, absolute or relative to the CMake root. A folder saved
+    -- for a project (`cm -B <dir>`, in ~/.controlk/cmake_build.json) wins over it. nil means:
+    -- the first folder under the project with a CMakeCache.txt.
     build_dir = nil,
   },
   web = {
@@ -288,6 +289,14 @@ function M.resolve(user)
   if cfg.lsp.result_limit ~= false and not is_positive_integer(cfg.lsp.result_limit) then
     table.insert(errors, ("invalid lsp.result_limit: %s"):format(vim.inspect(cfg.lsp.result_limit)))
     cfg.lsp.result_limit = M.defaults.lsp.result_limit
+  end
+  -- One string for every project; a project's own folder is saved by `cm -B` (cmake_store).
+  if type(cfg.cmake) ~= "table" then
+    table.insert(errors, ("invalid cmake: %s"):format(vim.inspect(cfg.cmake)))
+    cfg.cmake = {}
+  elseif not is_optional_string(cfg.cmake.build_dir) then
+    table.insert(errors, ("invalid cmake.build_dir: %s"):format(vim.inspect(cfg.cmake.build_dir)))
+    cfg.cmake.build_dir = nil
   end
   if cfg.keymap ~= false and (type(cfg.keymap) ~= "string" or cfg.keymap == "") then
     table.insert(errors, ("invalid keymap: %s"):format(vim.inspect(cfg.keymap)))

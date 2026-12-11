@@ -33,6 +33,28 @@ a feature or a breaking change is a minor version, a fix is a patch.
   best match, as the command line does (`: wri` becomes `: write `). Other rows do nothing on
   Tab and on Shift-Tab: the locator has a single selection, so Tab no longer toggles one, as
   Telescope's own does.
+- A CMake build folder per project, for `cm`, `cmo` and `ct`, kept in
+  `~/.controlk/cmake_build.json`, outside the project, so a project that builds out of tree works.
+  The first time no folder is found, a "Choose the build folder…" row asks with `vim.ui.select`:
+  the folders next to the project and under it that CMake configured for it, a path, or a new
+  folder. `cm -B <dir> [target]` (also in `cmo` and `ct`) lists folders as you type and saves the
+  one typed. `:checkhealth controlk` names the build folder and where it comes from, and its
+  `compile_commands.json` advice follows that folder.
+
+### Changed
+
+- The CMake sources never run cmake by themselves. Before, a build folder with no CMake model was
+  configured again silently, which rewrote the cache of a folder an IDE had configured and could
+  start a rebuild. Now such a folder gets a "Reload CMake model" row that runs cmake when chosen,
+  and one with no `CMakeCache.txt` the "Configure project" row, which also asks CMake for the
+  model.
+- The folder saved for a project wins over `cmake.build_dir`, which stays one string for every
+  project; a value that is not a string is reported. A project with no build folder found now
+  offers to choose one instead of configuring `build/` under it.
+- Before any build folder is found, the CMake project is the top `CMakeLists.txt` inside the git
+  project, not the nearest one: from `src/main.cpp`, a `src/CMakeLists.txt` no longer becomes a
+  project of its own.
+- `require("controlk").open()` takes `prompt`, the text the input starts with.
 
 ### Fixed
 

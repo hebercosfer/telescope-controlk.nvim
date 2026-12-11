@@ -23,6 +23,12 @@ local SRC = vim.fn.getcwd() .. "/tests/integration/fixtures"
 -- (/var -> /private/var), and Windows paths come with backslashes.
 local FIX = vim.fs.normalize(os.getenv("FIXTURES") or vim.fn.tempname())
 local SESSION = os.getenv("SESSION") or "lsp"
+-- controlk saves CMake build folders in ~/.controlk: a home of its own, so the real one is never
+-- read or written. USERPROFILE is the home on Windows.
+local HOME = vim.fs.normalize(vim.fn.tempname())
+vim.fn.mkdir(HOME, "p")
+vim.env.HOME = HOME
+vim.env.USERPROFILE = HOME
 local actions = require("telescope.actions")
 local state = require("telescope.actions.state")
 if os.getenv("FZF") == "1" then
@@ -533,6 +539,256 @@ local function fullname_checks()
 
   require("controlk").setup({})
   vim.o.columns, vim.o.lines = columns, lines
+end
+
+-- ------------------------------------------------------------------ CMake build folder
+-- The build folder per project (T25): the message box the first time, `-B <dir>`, the store in
+-- ~/.controlk (HOME is a temporary folder here), and no cmake run that was not asked for.
+local function build_folder_checks()
+  say("== CMake build folder (T25)")
+  local two = FIX .. "/cmake_two"
+  local store_file = HOME .. "/.controlk/cmake_build.json"
+  local function saved()
+    if vim.fn.filereadable(store_file) == 0 then
+      return {}
+    end
+    return vim.json.decode(table.concat(vim.fn.readfile(store_file), "\n"))
+  end
+  local function key(dir)
+    return vim.fs.normalize(vim.uv.fs_realpath(dir) or dir)
+  end
+  local function prompt_text(picker, prompt)
+    local line = vim.api.nvim_buf_get_lines(prompt, 0, 1, false)[1] or ""
+    return line:sub(#picker.prompt_prefix + 1)
+  end
+  local function row_with(rows, text)
+    for _, r in ipairs(rows) do
+      if (r.value.text or ""):find(text, 1, true) then
+        return r.value
+      end
+    end
+  end
+  -- Enter on the first row whose text holds `text`, through Telescope's select action.
+  local function enter(prompt, rows, text)
+    for _ = 1, #rows do
+      local entry = state.get_selected_entry()
+      if entry and (entry.value.text or ""):find(text, 1, true) then
+        break
+      end
+      actions.move_selection_next(prompt)
+    end
+    actions.select_default(prompt)
+  end
+  -- The locator a row opened again: a new prompt buffer, with its rows.
+  local function reopened(old_prompt, timeout)
+    local prompt
+    vim.wait(timeout or 5000, function()
+      local buf = vim.api.nvim_get_current_buf()
+      if buf ~= old_prompt and vim.bo[buf].filetype == "TelescopePrompt" then
+        prompt = buf
+        return true
+      end
+      return false
+    end, 20)
+    if not prompt then
+      return nil
+    end
+    local picker = state.get_current_picker(prompt)
+    settle(picker)
+    return picker, prompt, rows_of(picker)
+  end
+
+  local real_select, real_input, real_notify = vim.ui.select, vim.ui.input, vim.notify
+  local selects, inputs, notices = {}, {}, {}
+  local pick, answer
+  vim.ui.select = function(items, opts, on_choice)
+    table.insert(selects, { items = items, opts = opts })
+    for _, item in ipairs(items) do
+      if opts.format_item(item) == pick then
+        return on_choice(item, _)
+      end
+    end
+    on_choice(nil, nil)
+  end
+  vim.ui.input = function(opts, on_confirm)
+    table.insert(inputs, opts)
+    on_confirm(answer)
+  end
+  vim.notify = function(message)
+    table.insert(notices, message)
+  end
+
+  -- The first time: no folder found for cmake_two (its build is next to it).
+  local picker, prompt = open_picker(two .. "/src/main.cpp")
+  local rows = type_text(picker, prompt, "ct ")
+  check(
+    "with no build folder, ct offers to choose one",
+    row_with(rows, "Choose the build folder") ~= nil
+  )
+  rows = type_text(picker, prompt, "cm ")
+  check(
+    "with no build folder, cm offers to choose one, on the first row",
+    rows[1] ~= nil
+      and rows[1].value.text == "Choose the build folder…"
+      and has_display(rows, "No build folder"),
+    rows[1] and rows[1].value.text
+  )
+
+  -- "Enter a path…" with a folder that was never configured: a warning, nothing saved.
+  pick, answer = "Enter a path…", FIX .. "/cmake_two-new"
+  enter(prompt, rows, "Choose the build folder")
+  vim.wait(500, function()
+    return #selects > 0 and #inputs > 0
+  end, 20)
+  local labels = selects[1] and vim.tbl_map(selects[1].opts.format_item, selects[1].items) or {}
+  local short_build = vim.fn.fnamemodify(FIX .. "/cmake_two-build", ":~")
+  check(
+    "the message box lists the folders configured for the project, a path and a new folder",
+    vim.deep_equal(labels, { short_build, "Enter a path…", "New build folder…" }),
+    vim.inspect(labels)
+  )
+  check(
+    "the path is typed with folder completion",
+    inputs[1] ~= nil and inputs[1].completion == "dir"
+  )
+  check(
+    "a path with no CMakeCache.txt is refused with a warning, and nothing is saved",
+    vim.fn.filereadable(store_file) == 0
+      and (notices[#notices] or ""):find("no CMakeCache.txt", 1, true) ~= nil,
+    notices[#notices]
+  )
+
+  -- "New build folder…": saved as typed, and the locator opens again on `cm`.
+  picker, prompt = open_picker(two .. "/src/main.cpp")
+  rows = type_text(picker, prompt, "cm ")
+  pick, answer = "New build folder…", "../cmake_two-new"
+  enter(prompt, rows, "Choose the build folder")
+  picker, prompt, rows = reopened(prompt)
+  check(
+    "a new folder is saved as typed",
+    saved()[key(two)] == "../cmake_two-new",
+    vim.inspect(saved())
+  )
+  check(
+    "the locator opens again on the same prefix",
+    picker ~= nil and prompt_text(picker, prompt) == "cm "
+  )
+  local configure_row = rows and row_with(rows, "Configure project")
+  check(
+    "a folder with no cache offers Configure project, into that folder",
+    configure_row ~= nil and configure_row.detail:find("cmake_two-new", 1, true) ~= nil,
+    configure_row and configure_row.detail
+  )
+  check("nothing ran cmake in the new folder", vim.fn.isdirectory(FIX .. "/cmake_two-new") == 0)
+
+  -- `cm -B`: folder rows while the path is typed, then a row that saves it.
+  rows = type_text(picker, prompt, "cm -B ../cmake_two-b")
+  check(
+    "cm -B lists the folders that match, and Enter goes into one",
+    row_with(rows, "cmake_two-build/") ~= nil
+      and row_with(rows, "cmake_two-build/").query == "-B ../cmake_two-build/"
+  )
+  rows = type_text(picker, prompt, "cm -B ../cmake_two-build app")
+  check(
+    "cm -B <dir> <target> puts the row that saves it first",
+    rows[1] ~= nil
+      and rows[1].value.text:find("Use ../cmake_two-build as the build folder", 1, true) == 1,
+    rows[1] and rows[1].value.text
+  )
+  local cache = FIX .. "/cmake_two-build/CMakeCache.txt"
+  local before = vim.uv.fs_stat(cache).mtime
+  enter(prompt, rows, "Use ../cmake_two-build")
+  picker, prompt, rows = reopened(prompt)
+  check("cm -B saves the folder", saved()[key(two)] == "../cmake_two-build", vim.inspect(saved()))
+  check(
+    "cm -B opens cm again with the target text kept",
+    picker ~= nil and prompt_text(picker, prompt) == "cm app",
+    picker and prompt_text(picker, prompt)
+  )
+  check(
+    "a folder with a cache and no model offers Reload CMake model",
+    rows ~= nil and row_with(rows, "Reload CMake model") ~= nil
+  )
+  vim.wait(1000, function()
+    return false
+  end, 50)
+  local after = vim.uv.fs_stat(cache).mtime
+  check(
+    "listing leaves that folder's cache alone",
+    before.sec == after.sec
+      and before.nsec == after.nsec
+      and vim.fn.isdirectory(FIX .. "/cmake_two-build/.cmake/api/v1/reply") == 0
+  )
+
+  -- Reload: runs cmake when asked, then lists again.
+  if rows then
+    enter(prompt, rows, "Reload CMake model")
+    picker, prompt, rows = reopened(prompt, 120000)
+  end
+  configure_row = rows and row_with(rows, "Configure project")
+  check(
+    "Reload CMake model configures, then lists the targets, the target text kept",
+    rows ~= nil
+      and prompt_text(picker, prompt) == "cm app"
+      and row_with(rows, "app") ~= nil
+      and configure_row ~= nil
+      and configure_row.detail:find("cmake_two-build", 1, true) ~= nil,
+    configure_row and configure_row.detail
+  )
+  if prompt then
+    close(prompt)
+  end
+
+  -- An out-of-tree folder for cmake_proj, saved from `ct`: the tests come from it.
+  picker, prompt = open_picker(FIX .. "/cmake_proj/src/main.cpp")
+  rows = type_text(picker, prompt, "ct -B ../cmake_proj-out")
+  enter(prompt, rows, "Use ../cmake_proj-out")
+  picker, prompt, rows = reopened(prompt)
+  local run_all = rows and row_with(rows, "Run all tests")
+  check(
+    "with a saved out-of-tree folder, ct lists its tests",
+    rows ~= nil
+      and row_with(rows, "smoke") ~= nil
+      and run_all ~= nil
+      and run_all.detail:find("cmake_proj-out", 1, true) ~= nil,
+    run_all and run_all.detail
+  )
+  if picker then
+    rows = type_text(picker, prompt, "cm ")
+    configure_row = row_with(rows, "Configure project")
+    check(
+      "and cm lists its targets",
+      row_with(rows, "corelib") ~= nil
+        and configure_row ~= nil
+        and configure_row.detail:find("cmake_proj-out", 1, true) ~= nil,
+      configure_row and configure_row.detail
+    )
+    close(prompt)
+  end
+  local map = saved()
+  check(
+    "two projects get two folders",
+    map[key(two)] == "../cmake_two-build" and map[key(FIX .. "/cmake_proj")] == "../cmake_proj-out",
+    vim.inspect(map)
+  )
+
+  vim.ui.select, vim.ui.input, vim.notify = real_select, real_input, real_notify
+
+  -- :checkhealth names the folder and where it comes from.
+  vim.cmd.edit(FIX .. "/cmake_proj/src/main.cpp")
+  vim.cmd("checkhealth controlk")
+  local health_buf = vim.api.nvim_get_current_buf()
+  vim.wait(15000, function()
+    return vim.bo[health_buf].filetype == "checkhealth"
+  end, 50)
+  local report = table.concat(vim.api.nvim_buf_get_lines(health_buf, 0, -1, false), "\n")
+  check(
+    ":checkhealth names the build folder and that it was saved",
+    report:find("CMake build folder [^\n]*cmake_proj%-out[^\n]*saved in [^\n]*cmake_build%.json")
+      ~= nil,
+    report:match("[^\n]*CMake build folder[^\n]*")
+  )
+  vim.cmd.bwipeout()
 end
 
 -- ------------------------------------------------------------------ LSP + CMake
@@ -1200,6 +1456,8 @@ local function lsp_and_cmake()
     check("! opens a terminal buffer", vim.bo.buftype == "terminal", vim.bo.buftype)
   end
   wipe_terminals()
+
+  build_folder_checks()
 
   say("== Enter acts (:, ', w, !, =, r)")
   -- Opens the locator, types text, selects the first row with `tag` and presses Enter through
@@ -2132,11 +2390,32 @@ local function prepare()
   f:write(vim.json.encode(db))
   f:close()
 
+  -- Configured as an IDE or a shell would: the listing never runs cmake itself (T25), so the
+  -- folders that `cm` lists from ask for the File API model first (`query`).
+  local function configure(source, build, query)
+    if query then
+      vim.fn.mkdir(build .. "/.cmake/api/v1/query", "p")
+      vim.fn.writefile({}, build .. "/.cmake/api/v1/query/codemodel-v2")
+    end
+    local res = vim
+      .system({ "cmake", "-S", source, "-B", build, "-G", "Ninja" }, { text = true })
+      :wait()
+    assert(res.code == 0, "cmake configure failed: " .. (res.stderr or ""))
+  end
   local cm = FIX .. "/cmake_proj"
-  local res = vim
-    .system({ "cmake", "-S", cm, "-B", cm .. "/build-ninja", "-G", "Ninja" }, { text = true })
-    :wait()
-  assert(res.code == 0, "cmake configure failed: " .. (res.stderr or ""))
+  configure(cm, cm .. "/build-ninja", true)
+  -- Out of tree: a build folder next to the project, found only once it is saved.
+  configure(cm, FIX .. "/cmake_proj-out", true)
+  -- A second project, the same sources, built next to it, with no model yet (the Reload row).
+  local two = FIX .. "/cmake_two"
+  vim.fn.mkdir(two .. "/src", "p")
+  for _, name in ipairs({ "CMakeLists.txt", "src/main.cpp", "src/lib.cpp" }) do
+    vim.fn.writefile(vim.fn.readfile(cm .. "/" .. name, "b"), two .. "/" .. name, "b")
+  end
+  configure(two, FIX .. "/cmake_two-build", false)
+  -- A folder named like a build folder of cmake_two, but configured for another project.
+  vim.fn.mkdir(FIX .. "/build-decoy", "p")
+  vim.fn.writefile({ "CMAKE_HOME_DIRECTORY:INTERNAL=" .. cm }, FIX .. "/build-decoy/CMakeCache.txt")
 end
 
 prepare()

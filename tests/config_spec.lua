@@ -434,6 +434,22 @@ describe("config.resolve lsp.result_limit", function()
   end)
 end)
 
+describe("config.resolve cmake.build_dir", function()
+  it("is nil by default and takes a string", function()
+    assert.is_nil(config.resolve(nil).cmake.build_dir)
+    assert.are.equal("out", config.resolve({ cmake = { build_dir = "out" } }).cmake.build_dir)
+  end)
+
+  it("reports anything else, a function too, and drops it", function()
+    for _, value in ipairs({ 3, "", function() end }) do
+      local cfg, errors = config.resolve({ cmake = { build_dir = value } })
+      assert.are.equal(1, #errors)
+      assert.is_truthy(errors[1]:find("invalid cmake.build_dir", 1, true))
+      assert.is_nil(cfg.cmake.build_dir)
+    end
+  end)
+end)
+
 describe("Qt Creator's prefixes", function()
   it("resolve cleanly, as :h controlk-qt-prefixes shows them", function()
     local cfg, errors = config.resolve({

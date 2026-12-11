@@ -13,7 +13,10 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/picker.lua`: the only Telescope adapter (dynamic finders, source switching in
   `on_input_filter_cb`, sorter pass-through, select action).
 - `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `act`, `tag_items`.
-- `lua/controlk/cmake.lua`: CMake File API model reader, configure, CTest JSON parsing.
+- `lua/controlk/cmake.lua`: CMake File API model reader, the build folder resolver
+  (`build_dir_for`), configure, CTest JSON parsing.
+- `lua/controlk/cmake_store.lua`: the build folder saved per project, in
+  `~/.controlk/cmake_build.json`.
 - `lua/controlk/cmdline.lua`: command-line completion (`getcompletion`) and running a command line
   with its output and errors notified; shared by `:` and `lua`.
 - `lua/controlk/cutie.lua`: geometry of the cutie style, pure Lua (`picker.lua` applies it).

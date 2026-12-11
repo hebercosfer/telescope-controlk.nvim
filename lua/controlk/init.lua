@@ -45,7 +45,8 @@ function M.setup(opts, how)
 end
 
 --- Open the locator picker.
----@param opts table|nil telescope picker options
+---@param opts table|nil telescope picker options, and `prompt`: the text the input starts with
+---   ("cm " opens on the CMake targets)
 function M.open(opts)
   require("controlk.picker").open(opts or {}, state.config)
 end

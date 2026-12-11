@@ -348,6 +348,11 @@ end
 ---@param opts table telescope picker options
 ---@param cfg table resolved controlk configuration
 function M.open(opts, cfg)
+  -- The text the input starts with (a source reopens the locator on its prefix).
+  if opts.prompt then
+    opts.default_text = opts.default_text or opts.prompt
+    opts.prompt = nil
+  end
   opts = apply_style(opts, cfg)
   local origin_buf = vim.api.nvim_get_current_buf()
   local ctx = {
@@ -355,7 +360,7 @@ function M.open(opts, cfg)
     origin_buf = origin_buf,
     origin_win = vim.api.nvim_get_current_win(),
     root = util.project_root(origin_buf),
-    cmake_root = cmake.find_root(util.buffer_dir(origin_buf)),
+    cmake_root = cmake.find_root(util.buffer_dir(origin_buf), cfg),
     cache = {},
   }
 
