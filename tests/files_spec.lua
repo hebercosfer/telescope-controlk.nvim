@@ -17,3 +17,37 @@ describe("files source rg command", function()
     assert.are.same({ "rg", "--files", "--no-ignore" }, files.rg_command({ ignored = true }))
   end)
 end)
+
+describe("files.list", function()
+  local function new_ctx(root)
+    return { root = root, cache = {}, config = { files = { hidden = false, ignored = false } } }
+  end
+  -- The list, waited for, with "/" separators, sorted (a copy: the cached list is shared).
+  local function list(ctx)
+    local got
+    files.list(ctx, function(paths)
+      got = paths
+    end)
+    vim.wait(5000, function()
+      return got ~= nil
+    end, 10)
+    local copy = vim.tbl_map(function(p)
+      return (p:gsub("\\", "/"))
+    end, got or {})
+    table.sort(copy)
+    return copy
+  end
+
+  it("lists the project's files once per activation", function()
+    local root = vim.fn.tempname()
+    vim.fn.mkdir(root .. "/sub", "p")
+    vim.fn.writefile({}, root .. "/a.txt")
+    vim.fn.writefile({}, root .. "/sub/b.txt")
+    local ctx = new_ctx(root)
+    assert.are.same({ "a.txt", "sub/b.txt" }, list(ctx))
+    vim.fn.delete(root .. "/a.txt")
+    assert.are.same({ "a.txt", "sub/b.txt" }, list(ctx))
+    assert.are.same({ "sub/b.txt" }, list(new_ctx(root)))
+    vim.fn.delete(root, "rf")
+  end)
+end)

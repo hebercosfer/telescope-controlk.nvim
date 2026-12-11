@@ -2,7 +2,7 @@
 
 One picker for everything, selected by a prefix, in the style of Qt Creator's Locator (Ctrl+K).
 It opens on the list of prefixes. Type a prefix and a space to switch to a source: project files,
-symbols, CMake targets, help, commands and more. Type anything else to browse the file system.
+symbols, CMake targets, help, commands and more. Type anything else to find files, fuzzily.
 
 https://github.com/user-attachments/assets/1c54ae48-e9be-4e10-a21b-00974c84a1b6
 
@@ -66,11 +66,11 @@ Qt Creator uses Ctrl+K, but in Neovim Ctrl+H/J/K/L move between splits, so the l
 
 | Prefix | Source | Enter does | Needs |
 |---|---|---|---|
-| (none) | empty: the prefixes; text that starts no prefix: the file system, as `f`, and a line number, as `l` | puts the prefix in the prompt; open, or enter the directory | |
+| (none) | empty: the prefixes; text: the prefixes it could become, then files as `f` finds them, and a line number, as `l` | puts the prefix in the prompt; open, or enter the directory | |
 | `b` | open buffers | open | |
 | `p` | files in the project | open | rg or git |
 | `l` | line, or `line:column`, in the current buffer | jump | |
-| `f` | file system from the project root, prefix match on names; Tab completes the name | open, or enter the directory | |
+| `f` | the project's files, found fuzzily; a path (`./`, `~/`, `src/`) browses folders; Tab completes the name | open, or enter the directory | rg or git |
 | `?` | alone, the prefixes in this table; with text, the prefixes it names, their help, then Neovim help tags | puts the prefix in the prompt, or opens the help | |
 | `:` | Ex commands; the first row runs what you typed (`: w`, `: 42`), and after a space the list completes the arguments as `<Tab>` does | runs it (output and errors as notifications), or fills the prompt | |
 | `'` | marks | jump | |
@@ -87,11 +87,11 @@ Qt Creator uses Ctrl+K, but in Neovim Ctrl+H/J/K/L move between splits, so the l
 | `cmo` | CMake target definitions | jump | cmake |
 | `ct` | CTest tests | runs in a terminal | cmake, ctest |
 
-The locator opens on the list of prefixes, and shows only prefixes until you type a space. A
-partly typed prefix narrows the list: `c` lists `c`, `cm`, `cmo` and `ct`. Enter on one replaces
-the prompt with that prefix and a space and switches to its source, so Enter on `c` leaves `c ` in
-the prompt, ready for a class name. Text that can become no prefix (`con`, `src/`, `42`) searches
-the default view below.
+The locator opens on the list of prefixes. A partly typed prefix narrows the list: `c` lists `c`,
+`cm`, `cmo` and `ct` first, pinned, and below them the files that match `c`. Enter on a prefix
+replaces the prompt with that prefix and a space and switches to its source, so Enter on `c` leaves
+`c ` in the prompt, ready for a class name. Text that can become no prefix (`con`, `src/`, `42`)
+shows only the default view below.
 
 `?` alone shows the same list. `? text` first lists the prefixes it names (the text is the prefix,
 or the source's title holds it: `? cmake` gives `cm` and `cmo`), which switch to that source, then
@@ -99,11 +99,14 @@ their sections of controlk's help (`? mark` gives `controlk-source-marks`). Then
 help: first what `:help text` would offer, in Neovim's own order, then every other tag, fuzzy
 matched, so `? bufgetlines` still finds `nvim_buf_get_lines()`.
 
-With text and no prefix, the locator browses the file system like `f`: it opens on the project root (the
-git root of the current buffer), narrows by the start of each name, and Enter on a directory goes
-into it (`src/` becomes the prompt), while Enter on a file opens it. You can type a path too:
-`src/wid`, `~/notes/`, `/etc/`. A number jumps to that line, as `l` does. To search open buffers
-and every project file instead, as `b` and `p` do, set
+With text and no prefix, the locator finds files as `f` does: fuzzily across the project, as
+Telescope's `find_files` does (`wdgt` finds `src/widget.h`), from the project root (the git root of
+the current buffer). The prefixes the text could still become come first: `c` lists `c`, `cm`, `cmo`
+and `ct`, then the files that match. A path browses one folder at a time instead, as a shell
+completes one: `.`, `..`, text that starts with `./`, `../` or `/`, text that ends with `/`, and a
+name after the slash of a folder that exists (`src/wid`, `~/notes/x`). Enter on a directory goes
+into it, and Tab completes a name. Outside a git project, names browse too. A number jumps to that
+line, as `l` does. To search open buffers and every project file instead, as `b` and `p` do, set
 `default_sources = { "buffers", "files", "lines" }`.
 
 When nothing matches, or only a hint is shown, Enter opens the help for the source you typed

@@ -84,22 +84,22 @@ local function make_sorter(opts)
 end
 
 local function run_default(query, ctx, done)
-  -- Until a space is typed, only prefixes: every prefix for an empty prompt, the prefixes it
-  -- could become for a partly typed one ("c" gives c, cm, cmo, ct). Text that can become no
-  -- prefix ("con", "src/", "42") searches the default sources.
-  if not query:find("%s") then
-    local cfg = ctx.config
-    local rows = query == "" and prefixes.rows(cfg.prefix_map, cfg.source_map)
-      or prefixes.matching(query, cfg.prefix_map, cfg.source_map)
-    if #rows > 0 then
-      return done(rows)
-    end
+  local cfg = ctx.config
+  -- An empty prompt lists every prefix, and only prefixes.
+  if query == "" then
+    return done(prefixes.rows(cfg.prefix_map, cfg.source_map))
   end
+  -- The prefixes the text could still become ("c" gives c, cm, cmo, ct) are pinned above what the
+  -- default sources find for it, not shown instead of it: "c" also lists the files that match.
+  -- Text with a space can become no prefix.
+  local pinned = query:find("%s") and {} or prefixes.matching(query, cfg.prefix_map, cfg.source_map)
   local sources = vim.tbl_map(function(id)
-    return ctx.config.source_map[id]
-  end, ctx.config.default_sources)
+    return cfg.source_map[id]
+  end, cfg.default_sources)
   -- All at once, with a time limit, so one slow or broken source does not hide the others.
-  util.collect(sources, query, ctx, done, util.DEFAULT_TIMEOUT_MS)
+  util.collect(sources, query, ctx, function(items)
+    done(vim.list_extend(pinned, items))
+  end, util.DEFAULT_TIMEOUT_MS)
 end
 
 ---@param id string
@@ -387,6 +387,11 @@ function M.open(opts, cfg)
     -- without the prefix.
     local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
     local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
+    -- With no prefix typed, a name that reads as one ("c notes.txt") would switch the source:
+    -- "./" keeps it a path from the project root.
+    if not prefix and parse.parse(text, cfg.prefix_map) then
+      text = "./" .. text
+    end
     p:set_prompt((prefix and (prefix .. " ") or "") .. text)
   end
 

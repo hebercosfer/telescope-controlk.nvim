@@ -11,28 +11,6 @@ both designs in one brainstorm.
 
 ## 0.3, must do
 
-- **T24. Fuzzy file search in `f` and in the default view, with the prefixes still shown.** `f`
-  lists one directory and keeps the entries whose name starts with what was typed
-  (case-insensitive, `lua/controlk/sources/filesystem.lua`), so a name has to be typed from its
-  first letter, one folder at a time. The owner wants files found as Telescope's `find_files`
-  finds them (their `<leader>ff`): fuzzy, across the tree, so `f wdgt` finds `src/widget.h`. The
-  default view, text with no prefix, should find files the same way, but it is not simply `f`: it
-  also keeps the prefix information, as `? text` lists the prefixes it names before the help
-  (the owner, 2026-12-08, correcting this task's first version). Today the default view has two
-  layers (`run_default` in `lua/controlk/picker.lua`): while the text could still become a
-  prefix it shows only prefix suggestions (`c` gives `c`, `cm`, `cmo`, `ct`, and no files), and an
-  empty prompt lists every prefix; only text that can become no prefix reaches
-  `default_sources = { "filesystem", "lines" }`. With fuzzy search that hides every file whose
-  name starts with `c`, `m`, `p`, and so on. Until then `default_sources = { "files", "lines" }`
-  gives a fuzzy default from `p`'s source, with the prefix layer as it is. To settle at the
-  brainstorm: how the prefixes show next to the files (the lean: the prefix rows the text names,
-  pinned above the file results, as in `? text`); what `f` and `p` still differ in, or whether
-  they merge; fuzzy from which root (the project root, as `p`, or Neovim's cwd, as
-  `find_files`); and whether browsing survives for a typed path (`src/`, `~/notes/`, `/etc/`),
-  which `find_files` does not do. Acceptance: harness checks for a fuzzy hit several folders down
-  with `f` and with no prefix, for the matching prefixes listed above the files in the default
-  view, and for a number still jumping to its line.
-
 - **T25. CMake build folder, per project, for `cm`, `cmo` and `ct`.** `cmake.build_dir` is one
   string for every project (absolute, or relative to the CMake root; `lua/controlk/cmake.lua`).
   Without it, controlk looks only under the project root: `build*`, `cmake-build-*` and
@@ -105,7 +83,7 @@ both designs in one brainstorm.
   typed name does not exist. In `f`, offer a "Create file" row for a name that matches nothing
   (decide whether a name ending in a slash creates a folder); Enter creates it and opens it.
   Acceptance: a harness check that a new name creates and opens the file, and that an existing name
-  still opens it. Settle it together with T24, which changes what `f` lists.
+  still opens it. In fuzzy `f` (T24, done) "a name that matches nothing" is a fuzzy miss, so the row belongs to browse mode or to an explicit "Create" row.
 
 - **T32. A configurable picker title.** The title is fixed to "Locator" (`prompt_title` in
   `lua/controlk/picker.lua`). Add a `title` option, and let an empty string hide it. The full

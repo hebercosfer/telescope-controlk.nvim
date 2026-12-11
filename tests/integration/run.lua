@@ -550,8 +550,8 @@ local function lsp_and_cmake()
   )
   rows = type_text(picker, prompt, "sr")
   check(
-    "text that is no prefix browses the project root",
-    only_tag(rows, "fs") and has_display(rows, "src/")
+    "text that is no prefix finds files fuzzily",
+    has_tag(rows, "fs") and has_display(rows, "src/widget.h")
   )
 
   -- Enter on a directory goes into it, through Telescope's real select action, and keeps the
@@ -569,10 +569,10 @@ local function lsp_and_cmake()
     settle(picker)
     return vim.api.nvim_buf_get_lines(prompt, 0, 1, false)[1] or "", rows_of(picker)
   end
-  local entered, inside = enter_dir("sr", "src/")
+  local entered, inside = enter_dir("./", "src/")
   check(
     "enter on a directory goes into it",
-    entered == picker.prompt_prefix .. "src/" and has_display(inside, "widget.h"),
+    entered == picker.prompt_prefix .. "./src/" and has_display(inside, "widget.h"),
     vim.inspect(entered)
   )
   entered, inside = enter_dir("f ", "src/")
@@ -712,9 +712,104 @@ local function lsp_and_cmake()
   )
 
   rows = type_text(picker, prompt, "src/wid")
-  check("a typed path narrows inside it", has_display(rows, "widget.cpp") and #rows == 2)
+  check(
+    "a name after the slash of a folder browses that folder, as a shell does",
+    #rows == 2
+      and rows[1].value.passthrough == true
+      and has_display(rows, "widget.cpp")
+      and not has_display(rows, "src/widget.cpp"),
+    vim.inspect(vim.tbl_map(function(r)
+      return r.value.text
+    end, rows))
+  )
+  rows = type_text(picker, prompt, "wdgt")
+  check("a name with no prefix is found fuzzily", has_display(rows, "src/widget.h"))
+  rows = type_text(picker, prompt, "f wdgt")
+  check("f finds a name fuzzily", only_tag(rows, "fs") and has_display(rows, "src/widget.h"))
+  tab_row(is_text("src/widget.h"))
+  check(
+    "tab on a file f found puts its path from the root in the input",
+    input_line() == picker.prompt_prefix .. "f src/widget.h",
+    vim.inspect(input_line())
+  )
+  rows = type_text(picker, prompt, "f ./")
+  check(
+    "f ./ still browses the project root",
+    has_display(rows, "src/") and rows[1] ~= nil and rows[1].value.passthrough == true
+  )
+  rows = type_text(picker, prompt, "f src/wid")
+  check(
+    "f src/wid browses src/",
+    #rows == 2 and rows[1].value.passthrough == true and has_display(rows, "widget.h")
+  )
+  rows = type_text(picker, prompt, "f ~/")
+  check(
+    "f ~/ browses the home folder",
+    rows[1] ~= nil and rows[1].value.passthrough == true,
+    tostring(#rows) .. " rows"
+  )
+  -- A file named like a prefix and a space: Tab in the default view must not switch the source.
+  do
+    local odd = FIX .. "/proj/c notes.txt"
+    vim.fn.writefile({ "x" }, odd)
+    local op, ob = open_picker(FIX .. "/proj/src/widget.h")
+    type_text(op, ob, "notes")
+    for _ = 1, #rows_of(op) do
+      local entry = state.get_selected_entry()
+      if entry and entry.value.text == "c notes.txt" then
+        break
+      end
+      actions.move_selection_next(ob)
+    end
+    vim.api.nvim_set_current_win(op.prompt_win)
+    pcall(vim.api.nvim_feedkeys, vim.keycode("<Tab>"), "x", false)
+    settle(op)
+    local line = vim.api.nvim_buf_get_lines(ob, 0, 1, false)[1] or ""
+    check(
+      "tab on a file named like a prefix keeps it a file",
+      line == op.prompt_prefix .. "./c notes.txt",
+      vim.inspect(line)
+    )
+    close(ob)
+    vim.fn.delete(odd)
+  end
+  -- Outside a git project the root is the cwd, which can be huge: names browse there.
+  do
+    local cwd = vim.fn.getcwd()
+    vim.cmd.cd(FIX .. "/cmake_proj")
+    local np, nb = open_picker(FIX .. "/cmake_proj/src/main.cpp")
+    local named = type_text(np, nb, "lib")
+    local browsed = type_text(np, nb, "CMa")
+    check(
+      "outside a git project a name browses the root instead of searching every file",
+      not has_display(named, "src/lib.cpp")
+        and browsed[1] ~= nil
+        and browsed[1].value.text == "CMakeLists.txt"
+        and browsed[1].value.passthrough == true
+    )
+    close(nb)
+    vim.cmd.cd(cwd)
+  end
+  picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
   rows = type_text(picker, prompt, "4")
   check("default still jumps to a line number", has_display(rows, "Line 4"))
+  -- A file whose path holds the number must not come before the jump: a fresh picker, so that the
+  -- project's file list is read again with the new file in it.
+  do
+    local digit = FIX .. "/proj/v4.txt"
+    vim.fn.writefile({ "x" }, digit)
+    local dp, db = open_picker(FIX .. "/proj/src/widget.h")
+    local found = type_text(dp, db, "4")
+    check(
+      "a number jumps to its line before a file whose path holds it",
+      found[1] ~= nil and found[1].value.lnum == 4 and has_display(found, "v4.txt"),
+      found[1] and found[1].value.text
+    )
+    close(db)
+    vim.fn.delete(digit)
+    -- Opening that picker closed the one the checks below use: open it again.
+    picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
+  end
 
   rows = type_text(picker, prompt, "b ")
   check("o lists only buffers", only_tag(rows, "buffer") and #rows >= 1)
@@ -800,7 +895,7 @@ local function lsp_and_cmake()
     vim.deep_equal(first, { "c", "cm", "cmo", "ct" }),
     table.concat(first, ",")
   )
-  check("c lists only prefixes, not the default sources", not has_tag(rows, "fs") and #rows == 4)
+  check("c lists its prefixes first, then files", has_tag(rows, "fs"))
 
   rows = type_text(picker, prompt, "cmx")
   check("cmx suggests nothing", not has_tag(rows, "cm") and not has_tag(rows, "cmo"))
@@ -2000,6 +2095,11 @@ local function prepare()
     end
   end
   FIX = vim.fs.normalize(vim.uv.fs_realpath(FIX) or FIX)
+  -- The sample project is a git project, as a real one is: f and the default view find its
+  -- files fuzzily only inside one (outside, the root is the cwd and they browse).
+  if vim.fn.isdirectory(FIX .. "/proj/.git") == 0 then
+    vim.system({ "git", "init", "-q" }, { cwd = FIX .. "/proj" }):wait()
+  end
   local proj = FIX .. "/proj"
   local db = {
     {

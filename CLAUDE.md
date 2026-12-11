@@ -48,7 +48,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   list, prefix suggestions). `pinned = true` means the item ranks before every unpinned item, in
   its own order (prefix suggestions).
 - `passthrough = true` means the source already filtered the results (LSP server, shell, web,
-  eval, filesystem). Fuzzy matching must not drop them.
+  eval, filesystem while it browses a path; its fuzzy rows are not). Fuzzy matching must not
+  drop them.
 - Workspace-symbol sources need at least `lsp.min_query` characters. clangd caps an empty query at
   100 results, mostly from the standard library, so an empty query would mislead.
 - Never `:edit` a file that is already open. It reloads the buffer and detaches its LSP clients.
@@ -70,7 +71,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 263/263; LSP+CMake 92/92;
+Both must pass before a commit. The last recorded results: unit 273/273; LSP+CMake 101/101;
 config 59/59; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.

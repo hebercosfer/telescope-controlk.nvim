@@ -7,6 +7,17 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ## [Unreleased]
 
+### Changed
+
+- `f` and the default view find files fuzzily across the project, as Telescope's `find_files`
+  does: `f wdgt` and `wdgt` find `src/widget.h`. They use `p`'s list, with its `files.hidden` and
+  `files.ignored`. A path still browses one folder at a time, as a shell completes one: `.`,
+  `..`, text that starts with `./`, `../` or `/` (or a drive letter), text that ends with `/`, and a
+  name after the slash of a folder that exists (`src/wid`, `~/notes/x`, `build/CM`). Outside a
+  git project, where the root is the current directory, names browse too.
+- The default view lists the prefixes the text could become first, pinned, and the files below,
+  instead of the prefixes alone: `c` lists `c`, `cm`, `cmo` and `ct`, then the files that match.
+
 ### Added
 
 - The title of the preview window shows the selected row's full name and follows the selection,
@@ -28,8 +39,10 @@ a feature or a breaking change is a minor version, a fix is a patch.
 - A row whose text holds a newline (an `=` result that `vim.inspect` spreads over lines) is drawn
   on one line. Telescope cannot draw a newline, and its fallback lost rows of a descending list.
 - A folder or file name with `$` or `{}` in it is taken as typed in `f` (`pages/$x` is no longer
-  turned into `pages/`), and Enter opens that file, not the one an environment variable of the
-  same name points to. Only a leading `~` or `$HOME` is expanded, and `f ~` lists the home folder.
+  turned into `pages/`), and Enter opens that file, not the one an environment variable of the same
+  name points to. Only a leading `~`, `~user` or `$NAME` (when set) is expanded, `f ~` lists the
+  home folder, and Tab in the default view writes a name that reads as a prefix (`c notes.txt`) as
+  `./c notes.txt`.
 
 - A builtin source no longer shows an empty list for the rest of the session after it fails. A
   `cwd` function that raises, or a language server request that cannot be sent (the server has
