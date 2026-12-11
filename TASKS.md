@@ -58,17 +58,6 @@ both designs in one brainstorm.
   autocommands. Acceptance: unit specs for a raising `cwd` (a hint, then a working list once it
   stops raising) and for `oldfiles` read once per activation; the existing tests pass.
 
-- **T26. Show the full name of the selected row.** A row longer than the list is wide is cut off
-  (`make_entry` in `lua/controlk/picker.lua` builds `tag  text  detail`, and the list window
-  clips it), so a long nested path or symbol name cannot be read, and with cutie's 60-column
-  list that happens often. Decided with the owner on 2026-12-09: the full name is always the
-  title of the preview window, following the selection; "Locator" is not touched. Without a
-  preview, the whole name shows in a floating window on the selected row, running out of the
-  list's right edge over the editor (the owner's idea, option A). Design:
-  `docs/superpowers/specs/2026-12-09-selected-row-title-design.md`. Acceptance: harness checks
-  that a row wider than the list shows its full name in the preview's title, that it follows the
-  selection, and that it does so in the default and cutie styles.
-
 ## 0.3, should do
 
 - **T7. Stream the default view.** The default view lists its sources together, once each has
@@ -119,8 +108,8 @@ both designs in one brainstorm.
   still opens it. Settle it together with T24, which changes what `f` lists.
 
 - **T32. A configurable picker title.** The title is fixed to "Locator" (`prompt_title` in
-  `lua/controlk/picker.lua`). Add a `title` option, and let an empty string hide it. T26 may put
-  text on the same border, so decide them together. Acceptance: a harness check that the option
+  `lua/controlk/picker.lua`). Add a `title` option, and let an empty string hide it. The full
+  name of the selected row (T26, done) is on the preview's border, not this one. Acceptance: a harness check that the option
   reaches the prompt box's border, and that the default is unchanged.
 
 - **T11. Snacks adapter.** Add `lua/controlk/snacks.lua`. Sources stay unchanged; the adapter
@@ -151,8 +140,8 @@ both designs in one brainstorm.
   how output streams into the preview (a scratch buffer in Telescope's previewer, fed by
   `vim.system` or a terminal job, with colours); which rows count as commands (`!`, `:`, `lua`,
   `cm`, `ct`; `=` and `w`?); how a long build is stopped, or left running when the locator closes;
-  what Esc and a second Enter do; how the exit status shows; and how it meets T26, whose title could
-  name the command. Acceptance: harness checks that Enter on a `!` row keeps the locator open and
+  what Esc and a second Enter do; how the exit status shows; and how it meets the preview's title,
+  which names the selected row (T26) and so could name the command. Acceptance: harness checks that Enter on a `!` row keeps the locator open and
   shows the output in the preview, that a failing command shows its error and exit code, and that
   Enter on a file row still jumps.
 

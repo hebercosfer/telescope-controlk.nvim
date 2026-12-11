@@ -9,6 +9,13 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Added
 
+- The title of the preview window shows the selected row's full name and follows the selection,
+  in every style: its text, its detail, and its file as `path:line:column` when neither names it.
+  A row cut off at the list's edge can now be read, and two files in the same deep folder told
+  apart: a name too long for the title is cut from the left, keeping its end. Without a preview
+  (`cutie.preview = false`, or a layout too narrow for one), the name shows in a small floating
+  window next to the selected row, when at least 20 columns are free to the right of the list.
+
 - Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file
   in `f` and in the default view, a command name in `:`, the completions of `:` and `lua`, and
   the `?` prefix rows. On the row that runs what you typed, in `:` and `lua`, Tab completes the
@@ -18,6 +25,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Fixed
 
+- A row whose text holds a newline (an `=` result that `vim.inspect` spreads over lines) is drawn
+  on one line. Telescope cannot draw a newline, and its fallback lost rows of a descending list.
 - A folder or file name with `$` or `{}` in it is taken as typed in `f` (`pages/$x` is no longer
   turned into `pages/`), and Enter opens that file, not the one an environment variable of the
   same name points to. Only a leading `~` or `$HOME` is expanded, and `f ~` lists the home folder.

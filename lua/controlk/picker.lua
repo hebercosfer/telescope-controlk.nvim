@@ -10,6 +10,7 @@ local sorters = require("telescope.sorters")
 local cmake = require("controlk.cmake")
 local config = require("controlk.config")
 local cutie = require("controlk.cutie")
+local fullname = require("controlk.fullname")
 local parse = require("controlk.parse")
 local prefixes = require("controlk.sources.prefixes")
 local preview = require("controlk.preview")
@@ -28,7 +29,9 @@ local function make_entry(item)
   end
   return {
     value = item,
-    display = display,
+    -- On one line: Telescope cannot draw a newline, and its fallback loses rows of a descending
+    -- list (an `=` result that vim.inspect spreads over lines).
+    display = (display:gsub("[\r\n]", " ")),
     ordinal = item.ordinal or (text .. " " .. (item.detail or "")),
     filename = item.path,
     -- Telescope previews entry.path, then entry.filename, then entry.value. A row with no file
@@ -223,6 +226,92 @@ local function hook_previews(picker, live)
   end
 end
 
+-- The preview's title names the selected row in full (T26). Telescope asks the previewer for its
+-- title on every selection and after a resize, and redraws the border when the title changed.
+-- plenary would cut a long title from the right, dropping the end that tells two rows apart, so it
+-- is cut here, from the left, to the preview's width minus 4. A title option (preview_title)
+-- freezes the title, as for any picker. `current` gives the picker on screen: :Telescope resume
+-- builds a new one around the same previewer.
+---@param previewer table the telescope previewer instance
+---@param current fun(): table|nil
+local function name_in_title(previewer, current)
+  local base = previewer.title
+  previewer.title = function(self, entry, dynamic)
+    local picker = current()
+    local win = picker and picker.preview_win
+    if entry and type(entry.value) == "table" and win and vim.api.nvim_win_is_valid(win) then
+      local ok, text = pcall(function()
+        return fullname.build(entry.value, vim.api.nvim_win_get_width(win) - 4)
+      end)
+      if ok and text ~= "" then
+        return text
+      end
+    end
+    return base(self, entry, dynamic)
+  end
+end
+
+-- Without a preview window (cutie.preview = false, or a layout too narrow for one), the selected
+-- row's full name floats on the row's screen line, from the list's right edge, over the editor.
+-- It follows the selection, is placed again after a resize (or a preview toggled on or off), and
+-- closes with the locator. Wraps the instance, as hook_previews does; every update is guarded, so
+-- a bad row never breaks the selection.
+---@param picker table the telescope picker instance
+local function hook_name_float(picker)
+  local float = fullname.float()
+  local function valid(win)
+    return win ~= nil and vim.api.nvim_win_is_valid(win)
+  end
+  local function update(self)
+    local entry = self:get_selection()
+    local list = self.results_win
+    if valid(self.preview_win) or not entry or not valid(list) then
+      return float:close()
+    end
+    -- The list's right edge is its border's, when it has one.
+    local edge = self.results_border
+        and valid(self.results_border.winid)
+        and self.results_border.winid
+      or list
+    local col = vim.api.nvim_win_get_position(edge)[2] + vim.api.nvim_win_get_width(edge)
+    local pos = vim.fn.screenpos(list, self:get_selection_row() + 1, 1)
+    local box =
+      fullname.float_box(vim.o.columns, pos.row > 0 and pos.row - 1 or nil, col, entry.value)
+    if not box then
+      return float:close()
+    end
+    -- Above every window of the picker.
+    local zindex = 0
+    for _, win in ipairs({ list, edge, self.prompt_win }) do
+      if valid(win) then
+        zindex = math.max(zindex, vim.api.nvim_win_get_config(win).zindex or 50)
+      end
+    end
+    float:show(box, zindex + 1)
+  end
+  local function guarded(self)
+    if not pcall(update, self) then
+      pcall(float.close, float)
+    end
+  end
+
+  local set_selection = picker.set_selection
+  picker.set_selection = function(self, row)
+    set_selection(self, row)
+    guarded(self)
+  end
+  local full_layout_update = picker.full_layout_update
+  picker.full_layout_update = function(self)
+    full_layout_update(self)
+    guarded(self)
+  end
+  local close_windows = picker.close_windows
+  picker.close_windows = function(status)
+    pcall(float.close, float)
+    return close_windows(status)
+  end
+end
+
 -- :Telescope resume paints the rows Telescope cached when the locator closed, and those carry the
 -- "current" label of the value saved then. When that value has changed since (an Enter set a new
 -- one), run the finder once more as soon as the cached rows are painted. TelescopeResumePost is
@@ -318,17 +407,26 @@ function M.open(opts, cfg)
     end
   end
 
+  -- The picker on screen, set on open and on :Telescope resume.
+  local shown
+  local previewer = conf.grep_previewer(opts)
+  name_in_title(previewer, function()
+    return shown
+  end)
+
   local picker = pickers.new(opts, {
     prompt_title = "Locator",
     finder = finder_for(DEFAULT, ctx, live),
     sorter = make_sorter(opts),
-    previewer = conf.grep_previewer(opts),
+    previewer = previewer,
     on_input_filter_cb = on_input,
     attach_mappings = function(bufnr, map)
       -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
       -- runs attach_mappings again, but copies none of the wrapped methods.
       local instance = action_state.get_current_picker(bufnr)
       hook_previews(instance, live)
+      hook_name_float(instance)
+      shown = instance
       -- On open and on :Telescope resume: read the active source's value afresh. After an Enter
       -- that set one, that is the value to mark and to go back to.
       local stale = live:activate(source_of(current), ctx)

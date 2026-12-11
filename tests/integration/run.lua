@@ -303,6 +303,238 @@ local function cutie_checks()
   vim.o.columns, vim.o.lines = columns, lines
 end
 
+-- ------------------------------------------------------------------ full name (T26)
+-- Rows of a known shape for the full name checks, in this order (passthrough keeps it).
+local LONG = "long-" .. string.rep("a", 60) .. "-end"
+local HUGE = "start-" .. string.rep("x", 300) .. "-tail-end"
+local function names_source()
+  return {
+    prefix = "nm",
+    title = "Names",
+    tag = "name",
+    items = function(_, _, done)
+      done({
+        { text = LONG, detail = "long-detail", passthrough = true },
+        { text = "second row", passthrough = true },
+        { text = HUGE, passthrough = true },
+        { text = "line one\nline two", passthrough = true },
+        {
+          text = "widget.cpp",
+          path = FIX .. "/proj/src/widget.cpp",
+          lnum = 7,
+          col = 6,
+          passthrough = true,
+        },
+      })
+    end,
+  }
+end
+
+-- The top line of a border: its title, between border characters.
+local function border_top(border)
+  if not (border and border.bufnr and vim.api.nvim_buf_is_valid(border.bufnr)) then
+    return ""
+  end
+  return vim.api.nvim_buf_get_lines(border.bufnr, 0, 1, false)[1] or ""
+end
+
+local function titled(picker, text)
+  return border_top(picker.preview_border):find(" " .. text .. " ", 1, true) ~= nil
+end
+
+local function next_row(prompt)
+  actions.move_selection_next(prompt)
+  vim.wait(50, function()
+    return false
+  end, 10)
+end
+
+-- Moves the selection to the row whose text is `text`.
+local function select_text(prompt, text)
+  for _ = 1, 10 do
+    local entry = state.get_selected_entry()
+    if entry and entry.value.text == text then
+      return true
+    end
+    next_row(prompt)
+  end
+  return false
+end
+
+-- The window controlk opens for the full name without a preview, if any.
+local function name_float()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.w[win].controlk_fullname then
+      return win
+    end
+  end
+  return nil
+end
+
+local function float_text(win)
+  return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)[1]
+end
+
+-- The screen row (0-based) of the selected row of the list.
+local function selected_screen_row(picker)
+  local info = vim.fn.getwininfo(picker.results_win)[1]
+  return info.winrow - 1 + picker:get_selection_row() + 1 - info.topline
+end
+
+local function fullname_title_checks(style, opts)
+  local picker, prompt = open_picker(FIX .. "/proj/src/widget.h", opts)
+  local rows = type_text(picker, prompt, "nm ")
+  local entry = state.get_selected_entry()
+  local wider = entry ~= nil
+    and vim.fn.strdisplaywidth(entry.display) > vim.api.nvim_win_get_width(picker.results_win)
+  check(
+    style .. ": a row wider than the list shows its full name in the preview's title",
+    #rows == 5 and wider and titled(picker, LONG .. "  long-detail"),
+    border_top(picker.preview_border)
+  )
+  check(
+    style .. ": the prompt's title stays Locator",
+    border_top(picker.prompt_border):find(" Locator ", 1, true) ~= nil,
+    border_top(picker.prompt_border)
+  )
+  check(style .. ": with a preview there is no float", name_float() == nil)
+  -- In a descending list "next" from the best row cycles to the last one: any other row will do.
+  next_row(prompt)
+  entry = state.get_selected_entry()
+  check(
+    style .. ": the title follows move_selection_next",
+    entry ~= nil
+      and entry.value.text ~= LONG
+      and border_top(picker.preview_border):find(" " .. entry.value.text, 1, true) ~= nil,
+    border_top(picker.preview_border)
+  )
+  select_text(prompt, HUGE)
+  local cut = border_top(picker.preview_border):match(" (…x+%-tail%-end) ")
+  local budget = vim.api.nvim_win_get_width(picker.preview_win) - 4
+  check(
+    style .. ": a name wider than the title is cut from the left, keeping its end",
+    cut ~= nil and vim.fn.strdisplaywidth(cut) == budget,
+    ("%s (budget %d)"):format(border_top(picker.preview_border), budget)
+  )
+  local ok = pcall(select_text, prompt, "line one\nline two")
+  check(
+    style .. ": a row whose text holds a newline does not raise, in the list or the title",
+    ok and has_display(rows, "line one line two") and titled(picker, "line one line two"),
+    border_top(picker.preview_border)
+  )
+  select_text(prompt, "widget.cpp")
+  check(
+    style .. ": a row with a file shows path:lnum:col",
+    titled(picker, "widget.cpp  src/widget.cpp:7:6"),
+    border_top(picker.preview_border)
+  )
+  type_text(picker, prompt, "c Widget")
+  entry = state.get_selected_entry()
+  local where = entry
+    and ("%s:%d:%d"):format(
+      vim.fn.fnamemodify(entry.value.path or "", ":~:."),
+      entry.value.lnum or 0,
+      entry.value.col or 0
+    )
+  check(
+    style .. ": a symbol row shows path:lnum:col",
+    entry ~= nil and titled(picker, entry.value.text .. "  " .. where),
+    border_top(picker.preview_border)
+  )
+  type_text(picker, prompt, "! echo controlk-title")
+  check(
+    style .. ": a row with no file (!) shows its text",
+    border_top(picker.preview_border):find(" echo controlk-title  ", 1, true) ~= nil,
+    border_top(picker.preview_border)
+  )
+  close(prompt)
+end
+
+local function fullname_checks()
+  say("== full name of the selected row")
+  vim.cmd.cd(FIX .. "/proj")
+  local columns, lines = vim.o.columns, vim.o.lines
+  vim.o.columns, vim.o.lines = 200, 50
+  local sources = { names = names_source() }
+
+  -- A preview wide enough for the long row's full name, and a list narrower than that row.
+  require("controlk").setup({
+    style = "default",
+    layout_config = { horizontal = { preview_width = 0.7 } },
+    sources = sources,
+  })
+  fullname_title_checks("default")
+  require("controlk").setup({ style = "cutie", sources = sources })
+  fullname_title_checks("cutie")
+
+  -- Without a preview: a float on the selected row's line, right of the list.
+  require("controlk").setup({ style = "cutie", cutie = { preview = false }, sources = sources })
+  local picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
+  type_text(picker, prompt, "nm ")
+  local float = name_float()
+  local config = float and vim.api.nvim_win_get_config(float)
+  local pos = float and vim.api.nvim_win_get_position(float)
+  check(
+    "without a preview, the full name floats next to the list",
+    float ~= nil and float_text(float) == LONG .. "  long-detail",
+    float and float_text(float)
+  )
+  check(
+    "the float is on the selected row's line, from the list's right edge",
+    pos ~= nil and pos[1] == selected_screen_row(picker) and pos[2] == 60,
+    vim.inspect({ pos, selected_screen_row(picker) })
+  )
+  local results_z = vim.api.nvim_win_get_config(picker.results_win).zindex or 50
+  check(
+    "the float never takes focus and sits above Telescope's windows",
+    config ~= nil
+      and config.focusable == false
+      and config.zindex > results_z
+      and vim.api.nvim_get_current_buf() == prompt,
+    config and vim.inspect({ config.focusable, config.zindex, results_z })
+  )
+  local before = pos
+  next_row(prompt)
+  local entry = state.get_selected_entry()
+  float = name_float()
+  pos = float and vim.api.nvim_win_get_position(float)
+  check(
+    "the float follows move_selection_next",
+    float ~= nil
+      and entry ~= nil
+      and entry.value.text ~= LONG
+      and float_text(float):find(entry.value.text, 1, true) == 1
+      and pos[1] ~= before[1]
+      and pos[1] == selected_screen_row(picker)
+      and pos[2] == 60,
+    float and vim.inspect({ float_text(float), pos, selected_screen_row(picker) })
+  )
+  vim.o.lines = 40
+  vim.cmd.doautocmd("VimResized")
+  vim.wait(100, function()
+    return false
+  end, 20)
+  float = name_float()
+  pos = float and vim.api.nvim_win_get_position(float)
+  check(
+    "the float is placed again after a resize",
+    float ~= nil and pos[1] == selected_screen_row(picker) and pos[1] < 37,
+    vim.inspect({ pos, selected_screen_row(picker) })
+  )
+  close(prompt)
+  check("the float is gone after the locator closes", name_float() == nil)
+
+  -- 79 columns leave 19 free right of a 60-column list.
+  vim.o.columns = 79
+  picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
+  type_text(picker, prompt, "nm ")
+  check("with fewer than 20 free columns there is no float", name_float() == nil)
+  close(prompt)
+
+  require("controlk").setup({})
+  vim.o.columns, vim.o.lines = columns, lines
+end
+
 -- ------------------------------------------------------------------ LSP + CMake
 local function lsp_and_cmake()
   vim.cmd("runtime plugin/telescope.lua")
@@ -1036,6 +1268,7 @@ local function lsp_and_cmake()
   end
 
   cutie_checks()
+  fullname_checks()
 end
 
 -- ----------------------------------------------------------- config customization

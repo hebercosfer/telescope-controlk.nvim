@@ -629,7 +629,28 @@ is the row right above the prompt. The status line and the command line stay vis
                   plugin. A floating file tree is not a split; it gives 60.
   cutie.height    Rows of the list. Default 15. A short screen gets fewer.
   cutie.preview   false turns the preview off. It is also left out when it
-                  would be narrower than 20 columns.
+                  would be narrower than 20 columns. Without it, the
+                  selected row's name floats next to the list, see
+                  |controlk-full-name|.
+
+The full name of the selected row                             *controlk-full-name*
+
+A row wider than the list is cut off at the list's edge. The title of the
+preview window shows the selected row in full, and follows the selection, in
+every style: the row's text, its detail, and its file as `path:line:column`
+when neither of them already names it, for example
+`Widget::repaint()  src/widget.cpp:7:6`. A name wider than the title is cut
+from the left, so its end stays: `…/deep/folder/widget.cpp`. A row with no
+file (`!`, `:`, `w`) is named too, over an empty preview. The prompt's title
+stays "Locator". A `preview_title` passed to the picker keeps its title fixed,
+as for any Telescope picker.
+
+Without a preview window (`cutie.preview = false`, or a layout too narrow for
+one), the name shows in a small floating window on the selected row, from the
+list's right edge over the editor, cut from the left to the room there. It
+needs 20 free columns to the right of the list; with fewer, nothing shows. It
+never takes focus, follows the selection and the screen size, and closes with
+the locator. Its highlight is |hl-NormalFloat|.
 
 ==============================================================================
 7. CONFIGURATION                                                *controlk-config*
