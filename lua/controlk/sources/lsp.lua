@@ -167,14 +167,23 @@ local function request(ctx, method, params, done)
     return
   end
   local waiting = #clients
+  local function answered()
+    waiting = waiting - 1
+    if waiting == 0 then
+      finish()
+    end
+  end
   for _, client in ipairs(clients) do
-    client_request(client, method, params, function(err, result)
+    local sent = client_request(client, method, params, function(err, result)
       collect(client, err, result)
-      waiting = waiting - 1
-      if waiting == 0 then
-        finish()
-      end
+      answered()
     end)
+    -- A client that has shut down takes no request and never calls the handler: count it as
+    -- answered, or the list would wait for it forever.
+    if not sent then
+      table.insert(errors, ("could not send %s to %s"):format(method, client.name))
+      answered()
+    end
   end
 end
 
@@ -410,7 +419,21 @@ M.lsp_references = {
           table.insert(hints, 1, util.hint(err or ("no symbol named %s"):format(name), "ref"))
           return finish(hints)
         end
-        local items, seen, waiting = {}, {}, #targets
+        local items, seen, waiting, unsent = {}, {}, #targets, {}
+        local function answered()
+          waiting = waiting - 1
+          if waiting == 0 then
+            if #items == 0 then
+              local why = #unsent > 0
+                  and ("could not send textDocument/references to %s"):format(
+                    table.concat(unsent, ", ")
+                  )
+                or ("no references to %s"):format(name)
+              items = { util.hint(why, "ref") }
+            end
+            finish(items)
+          end
+        end
         for _, target in ipairs(targets) do
           local client = target.client
           local params = {
@@ -418,7 +441,7 @@ M.lsp_references = {
             position = target.location.range.start,
             context = { includeDeclaration = true },
           }
-          client_request(client, "textDocument/references", params, function(e, result)
+          local sent = client_request(client, "textDocument/references", params, function(e, result)
             if not e and type(result) == "table" then
               local found = vim.lsp.util.locations_to_items(result, client.offset_encoding)
               for _, item in ipairs(found) do
@@ -442,14 +465,15 @@ M.lsp_references = {
                 end
               end
             end
-            waiting = waiting - 1
-            if waiting == 0 then
-              if #items == 0 then
-                items = { util.hint(("no references to %s"):format(name), "ref") }
-              end
-              finish(items)
-            end
+            answered()
           end)
+          -- As in request(): a client that has shut down never answers.
+          if not sent then
+            if not vim.tbl_contains(unsent, client.name) then
+              table.insert(unsent, client.name)
+            end
+            answered()
+          end
         end
       end)
     end, done)

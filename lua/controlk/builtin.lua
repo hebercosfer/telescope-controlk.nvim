@@ -49,9 +49,9 @@ local made = 0
 
 --- The cached list of one source of builtin `name`, as util.memo keeps it for the picker session,
 --- but one that always answers. Call `list(ctx, compute, done)`, where `compute(finish)` makes
---- the rows as util.memo's does. util.memo marks an entry ready only when `compute` finishes it,
---- so a `compute` that raises (a `cwd` function, building a request) would leave the list empty
---- until the locator is reopened. Here it finishes with a hint naming the error. `finish(rows,
+--- the rows as util.memo's does. util.memo passes a raise from `compute` (a `cwd` function,
+--- building a request) on to its caller; here it finishes with a hint naming the error instead,
+--- so the builtin's list shows why it is empty. `finish(rows,
 --- true)` hands the rows over without keeping them, for a result that is a failure and may not be
 --- one next time (a request that could not be sent): the next call computes the list again, so
 --- it works once the cause is gone. A failure that raised is not kept for the same reason.

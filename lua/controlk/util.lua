@@ -35,7 +35,7 @@ function M.memo(ctx, key, compute, done)
 
   entry = { waiters = { done } }
   ctx.cache[key] = entry
-  compute(function(value)
+  local ok, err = pcall(compute, function(value)
     entry.ready = true
     entry.value = value
     local waiters = entry.waiters
@@ -44,6 +44,15 @@ function M.memo(ctx, key, compute, done)
       waiter(value)
     end
   end)
+  if not ok then
+    -- compute raised before it answered: drop the entry, so the next call computes again
+    -- instead of waiting for an answer that never comes. The caller reports the error.
+    -- Raised by a waiter after the answer, the entry is ready and stays.
+    if not entry.ready and ctx.cache[key] == entry then
+      ctx.cache[key] = nil
+    end
+    error(err, 0)
+  end
 end
 
 --- The folder of the buffer's file, or the cwd for a buffer with no file: no name, or a name

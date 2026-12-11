@@ -184,7 +184,7 @@ local function check_project()
   if #clients == 0 then
     health.info(
       "no language server with workspace symbols is running for this project: "
-        .. "`:`, `c` and `m` need one (open a source file to start it)"
+        .. "`s`, `c` and `m` need one (open a source file to start it)"
     )
   end
   for _, client in ipairs(clients) do

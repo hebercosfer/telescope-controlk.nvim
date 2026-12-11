@@ -57,6 +57,49 @@ describe("util.memo", function()
     end)
     assert.are.same({ one = 1, two = 2 }, got)
   end)
+
+  -- A help-tags file that cannot be read, a command list that fails: the caller reports the
+  -- error, and the next keystroke tries again instead of waiting for an answer that never comes.
+  it("forgets an entry whose compute raised, so the next call computes again", function()
+    local ctx = { cache = {} }
+    local calls = 0
+    local function compute(finish)
+      calls = calls + 1
+      if calls == 1 then
+        error("boom")
+      end
+      finish({ "ok" })
+    end
+    assert.has_error(function()
+      util.memo(ctx, "k", compute, function() end)
+    end, "boom")
+    local got
+    util.memo(ctx, "k", compute, function(value)
+      got = value
+    end)
+    assert.are.same({ "ok" }, got)
+    assert.are.equal(2, calls)
+  end)
+
+  it("keeps a finished entry when a waiter raises", function()
+    local ctx = { cache = {} }
+    local calls = 0
+    local function compute(finish)
+      calls = calls + 1
+      finish({ "v" })
+    end
+    assert.has_error(function()
+      util.memo(ctx, "k", compute, function()
+        error("waiter")
+      end)
+    end)
+    local got
+    util.memo(ctx, "k", compute, function(value)
+      got = value
+    end)
+    assert.are.same({ "v" }, got)
+    assert.are.equal(1, calls)
+  end)
 end)
 
 describe("util.buffer_dir and util.project_root", function()

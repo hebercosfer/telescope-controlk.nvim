@@ -189,7 +189,7 @@ describe("lsp references by name", function()
   local real = vim.lsp.get_clients
   local file = vim.fn.tempname() .. ".cpp"
   local uri = uri_from_fname(file)
-  local asked
+  local asked, refuse
   local function loc(line, character)
     return {
       uri = uri,
@@ -219,6 +219,10 @@ describe("lsp references by name", function()
       method, params, handler = a, b, c
     end
     table.insert(asked, method)
+    -- A client that has shut down takes no request: false, and the handler is never called.
+    if method == refuse then
+      return false
+    end
     if method == "workspace/symbol" then
       handler(nil, symbols)
     else
@@ -230,6 +234,7 @@ describe("lsp references by name", function()
 
   before_each(function()
     asked = {}
+    refuse = nil
     vim.fn.writefile({
       "class Widget {",
       "  Widget();",
@@ -297,5 +302,22 @@ describe("lsp references by name", function()
     assert.are.equal(1, #got)
     assert.is_true(got[1].hint)
     assert.matches("Widg", got[1].text)
+  end)
+
+  -- A request that cannot be sent counts as an answer, as in at_cursor: the list answers.
+  it("answers when the server cannot take the symbol request", function()
+    refuse = "workspace/symbol"
+    local got = list("Widget")
+    assert.is_not_nil(got)
+    assert.is_true(got[1].hint)
+    assert.matches("could not send workspace/symbol to fake", got[1].text, 1, true)
+  end)
+
+  it("answers when the server cannot take the references request", function()
+    refuse = "textDocument/references"
+    local got = list("Widget")
+    assert.is_not_nil(got)
+    assert.are.equal(1, #got)
+    assert.matches("could not send textDocument/references to fake", got[1].text, 1, true)
   end)
 end)
