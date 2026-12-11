@@ -752,6 +752,11 @@ local function lsp_and_cmake()
   do
     local odd = FIX .. "/proj/c notes.txt"
     vim.fn.writefile({ "x" }, odd)
+    -- Close the open picker first: on Neovim 0.10 and 0.11, :edit from its prompt buffer fails
+    -- with E37 (no write since last change).
+    if vim.api.nvim_buf_is_valid(prompt) then
+      close(prompt)
+    end
     local op, ob = open_picker(FIX .. "/proj/src/widget.h")
     type_text(op, ob, "notes")
     for _ = 1, #rows_of(op) do
@@ -777,6 +782,11 @@ local function lsp_and_cmake()
   do
     local cwd = vim.fn.getcwd()
     vim.cmd.cd(FIX .. "/cmake_proj")
+    -- Close the open picker first: on Neovim 0.10 and 0.11, :edit from its prompt buffer fails
+    -- with E37 (no write since last change).
+    if vim.api.nvim_buf_is_valid(prompt) then
+      close(prompt)
+    end
     local np, nb = open_picker(FIX .. "/cmake_proj/src/main.cpp")
     local named = type_text(np, nb, "lib")
     local browsed = type_text(np, nb, "CMa")
@@ -798,6 +808,11 @@ local function lsp_and_cmake()
   do
     local digit = FIX .. "/proj/v4.txt"
     vim.fn.writefile({ "x" }, digit)
+    -- Close the open picker first: on Neovim 0.10 and 0.11, :edit from its prompt buffer fails
+    -- with E37 (no write since last change).
+    if vim.api.nvim_buf_is_valid(prompt) then
+      close(prompt)
+    end
     local dp, db = open_picker(FIX .. "/proj/src/widget.h")
     local found = type_text(dp, db, "4")
     check(
