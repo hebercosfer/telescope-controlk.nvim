@@ -78,8 +78,8 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 273/273; LSP+CMake 101/101;
-config 59/59; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
+Both must pass before a commit. The last recorded results: unit 350/350; LSP+CMake 146/146;
+config 68/68; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.
 

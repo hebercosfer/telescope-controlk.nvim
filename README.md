@@ -45,7 +45,7 @@ advance to everyone who tries it.
 {
   "hebercosfer/telescope-controlk.nvim",
   -- The newest release. lazy.nvim skips release candidates here; to try one, pin it with
-  -- tag = "v0.2.0-rc.1" instead.
+  -- tag = "v0.3.0-rc.1" instead.
   version = "*",
   dependencies = { "nvim-telescope/telescope.nvim", "nvim-lua/plenary.nvim" },
   config = function()
