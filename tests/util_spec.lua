@@ -59,6 +59,46 @@ describe("util.memo", function()
   end)
 end)
 
+describe("util.buffer_dir and util.project_root", function()
+  local cwd, dir, buf
+
+  before_each(function()
+    cwd = vim.fn.getcwd()
+    dir = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+    vim.fn.mkdir(dir .. "/.git", "p")
+    vim.fn.mkdir(dir .. "/src", "p")
+    vim.cmd.cd(dir)
+    buf = vim.api.nvim_create_buf(true, true)
+  end)
+
+  after_each(function()
+    vim.api.nvim_buf_delete(buf, { force = true })
+    vim.cmd.cd(cwd)
+    vim.fn.delete(dir, "rf")
+  end)
+
+  it("gives a file's folder", function()
+    vim.api.nvim_buf_set_name(buf, dir .. "/src/a.c")
+    assert.are.equal(dir .. "/src", vim.fs.normalize(util.buffer_dir(buf)))
+    assert.are.equal(dir, vim.fs.normalize(util.project_root(buf)))
+  end)
+
+  it("gives the cwd for a buffer with no name", function()
+    assert.are.equal(dir, vim.fs.normalize(util.buffer_dir(buf)))
+  end)
+
+  -- :checkhealth runs in a buffer named health://. vim.fs.dirname cut it to "health:/", which
+  -- Neovim 0.10 does not make absolute (":/" marks a URL), so the root came out as "."
+  -- whenever the cwd was a git project, and no running server matched it.
+  for _, name in ipairs({ "health://", "term://~//123:/bin/sh", "oil:///tmp/x/" }) do
+    it("gives the cwd, and its absolute project root, for a buffer named " .. name, function()
+      vim.api.nvim_buf_set_name(buf, name)
+      assert.are.equal(dir, vim.fs.normalize(util.buffer_dir(buf)))
+      assert.are.equal(dir, vim.fs.normalize(util.project_root(buf)))
+    end)
+  end
+end)
+
 describe("util.hint", function()
   it("builds a non-actionable passthrough item", function()
     local item = util.hint("type more", "sym")

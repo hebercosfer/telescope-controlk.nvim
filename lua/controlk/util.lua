@@ -46,11 +46,17 @@ function M.memo(ctx, key, compute, done)
   end)
 end
 
+--- The folder of the buffer's file, or the cwd for a buffer with no file: no name, or a name
+--- that is a URI (health://, term://, oil://). vim.fs.dirname cuts "health://" to "health:/",
+--- which Neovim 0.10 keeps relative (":/" marks a URL), so a project root found from it was ".".
 ---@param bufnr integer
----@return string directory of the buffer's file, or the cwd for unnamed buffers
+---@return string
 function M.buffer_dir(bufnr)
   local name = vim.api.nvim_buf_get_name(bufnr)
-  return name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
+  if name == "" or name:match("^%a[%w+.-]*://") then
+    return vim.fn.getcwd()
+  end
+  return vim.fs.dirname(name)
 end
 
 ---@param bufnr integer
