@@ -12,7 +12,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/parse.lua`: pure prompt parser. Longest prefix wins; a space must follow it.
 - `lua/controlk/picker.lua`: the only Telescope adapter (dynamic finders, source switching in
   `on_input_filter_cb`, sorter pass-through, select action).
-- `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `act`, `tag_items`.
+- `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `act`, `tag_items`,
+  `stream` (each source's answer as it comes).
 - `lua/controlk/cmake.lua`: CMake File API model reader, the build folder resolver
   (`build_dir_for`), configure, CTest JSON parsing.
 - `lua/controlk/cmake_store.lua`: the build folder saved per project, in
@@ -23,6 +24,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/fullname.lua`: the selected row's full name (text, detail, path), cut from the left,
   and the float that shows it without a preview; Telescope-free (`picker.lua` puts the name in the
   preview's title, or says where the float goes).
+- `lua/controlk/stream.lua`: the default view streamed, pure Lua: each source's rows handed over
+  as it answers, in chunks, for the newest query only (`picker.lua` hands them to Telescope).
 - `lua/controlk/preview.lua`: the saved value of a get/set source, pure Lua (`picker.lua` feeds it
   the selection).
 - `lua/controlk/builtin.lua`: builtin sources (`find_files`, `lsp_definitions`, `colorscheme`…),
@@ -39,7 +42,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   `complete`, `pinned`, `value`; controlk sets `source` (the source id). A source must not assume
   a UI.
 - Source fields besides `items`: `prefix`, `title`, `tag`, `on_select(value, item)` (after Enter
-  acted), `help` (the tag Enter opens on a hint).
+  acted), `help` (the tag Enter opens on a hint), `prefetch(ctx)` (a default source starts its slow
+  work when the locator opens: `files`, `filesystem`).
 - A source that sets a value also gives `get`, `set` and optionally `enable_preview`. `get(ctx)` is
   read once per activation (prefix typed, open, resume) and is the value restored (`set(saved)`)
   on leaving the source, on an empty selection and on any close without Enter; Enter sets the

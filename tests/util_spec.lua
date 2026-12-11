@@ -345,6 +345,112 @@ describe("util.collect", function()
   end)
 end)
 
+describe("util.stream", function()
+  local notified
+  local notify = vim.notify
+  before_each(function()
+    notified = {}
+    vim.notify = function(msg)
+      table.insert(notified, msg)
+    end
+  end)
+  after_each(function()
+    vim.notify = notify
+  end)
+
+  local function source(id, behaviour)
+    return { id = id, tag = id, items = behaviour }
+  end
+
+  it("hands each source's items over as it answers, with its place in the list", function()
+    local later
+    local sources = {
+      source("slow", function(_, _, done)
+        later = done
+      end),
+      source("fast", function(_, _, done)
+        done({ { text = "f" } })
+      end),
+    }
+    local got = {}
+    util.stream(sources, "", {}, function(rank, items)
+      table.insert(got, { rank, items[1].text, items[1].source })
+    end)
+    assert.are.same({ { 2, "f", "fast" } }, got)
+    later({ { text = "s" } })
+    assert.are.same({ { 2, "f", "fast" }, { 1, "s", "slow" } }, got)
+  end)
+
+  it("hands over an answer given during the call only once the call has returned", function()
+    local returned = false
+    local sources = {
+      source("sync", function(_, _, done)
+        done({ { text = "a" } })
+        returned = true
+      end),
+    }
+    local seen_returned
+    util.stream(sources, "", {}, function()
+      seen_returned = returned
+    end)
+    assert.is_true(seen_returned)
+  end)
+
+  it("does not report an error raised while handling the items as the source's", function()
+    local sources = {
+      source("good", function(_, _, done)
+        done({ { text = "a" } })
+      end),
+    }
+    local ok = pcall(util.stream, sources, "", {}, function()
+      error("in the picker")
+    end)
+    assert.is_false(ok)
+    assert.are.same({}, notified)
+  end)
+
+  it("gives an error or a timeout its hint row, as its own answer", function()
+    local sources = {
+      source("broken", function()
+        error("boom")
+      end),
+      source("silent", function() end),
+    }
+    local got = {}
+    util.stream(sources, "", {}, function(rank, items)
+      got[rank] = items[1]
+    end, 20)
+    vim.wait(500, function()
+      return got[2] ~= nil
+    end)
+    assert.is_true(got[1].hint)
+    assert.truthy(got[1].text:find("broken failed: boom", 1, true))
+    assert.is_true(got[2].hint)
+    assert.truthy(got[2].text:find("silent", 1, true))
+  end)
+
+  it("hands an answer from a fast event over on the main loop", function()
+    local sources = {
+      -- A libuv timer's callback runs in a fast event, as one of vim.system's does.
+      source("job", function(_, _, done)
+        local timer = vim.uv.new_timer()
+        timer:start(1, 0, function()
+          timer:close()
+          done({ { text = "j" } })
+        end)
+      end),
+    }
+    local fast
+    util.stream(sources, "", {}, function()
+      fast = vim.in_fast_event()
+    end)
+    vim.wait(5000, function()
+      return fast ~= nil
+    end)
+    assert.is_false(fast)
+  end)
+end)
+
 describe("util.act", function()
   -- The home directory comes from HOME, and on Windows from USERPROFILE.
   local home_before, profile_before = vim.env.HOME, vim.env.USERPROFILE

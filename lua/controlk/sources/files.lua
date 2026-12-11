@@ -47,6 +47,12 @@ function source.list(ctx, done)
   end, done)
 end
 
+--- Start listing the project's files when the locator opens, so the first keystroke finds them.
+---@param ctx table
+function source.prefetch(ctx)
+  source.list(ctx, function() end)
+end
+
 function source.items(_, ctx, done)
   source.list(ctx, function(paths)
     local items = {}

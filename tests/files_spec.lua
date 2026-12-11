@@ -50,4 +50,21 @@ describe("files.list", function()
     assert.are.same({ "sub/b.txt" }, list(new_ctx(root)))
     vim.fn.delete(root, "rf")
   end)
+
+  it("starts listing on prefetch, so the source's first call finds the list", function()
+    local root = vim.fn.tempname()
+    vim.fn.mkdir(root, "p")
+    vim.fn.writefile({}, root .. "/a.txt")
+    local ctx = new_ctx(root)
+    files.prefetch(ctx)
+    vim.wait(5000, function()
+      return ctx.cache.files ~= nil and ctx.cache.files.ready
+    end, 10)
+    local got
+    files.items("", ctx, function(items)
+      got = items
+    end)
+    assert.are.equal(1, got and #got)
+    vim.fn.delete(root, "rf")
+  end)
 end)

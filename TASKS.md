@@ -21,13 +21,6 @@ both designs in one brainstorm.
   autocommands. Acceptance: unit specs for a raising `cwd` (a hint, then a working list once it
   stops raising) and for `oldfiles` read once per activation; the existing tests pass.
 
-## 0.3, should do
-
-- **T7. Stream the default view.** The default view lists its sources together, once each has
-  answered. Show each source's rows as they arrive instead. Acceptance: on a repository with
-  about 10k files, the first rows appear before the slowest source has answered, and the
-  existing tests pass.
-
 ## Backlog, in order
 
 - **T22. Prefix badge in the prompt.** Once a prefix and its space are typed (`c Widget`), show

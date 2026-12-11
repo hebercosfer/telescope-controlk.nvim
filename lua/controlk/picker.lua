@@ -14,6 +14,7 @@ local fullname = require("controlk.fullname")
 local parse = require("controlk.parse")
 local prefixes = require("controlk.sources.prefixes")
 local preview = require("controlk.preview")
+local stream = require("controlk.stream")
 local util = require("controlk.util")
 
 local M = {}
@@ -71,9 +72,10 @@ local function make_sorter(opts)
     scoring_function = function(_, prompt, line, entry)
       local item = entry.value
       -- Telescope ranks lower scores first. Pinned rows (prefix suggestions) score below any
-      -- fuzzy match, in their own order.
+      -- fuzzy match, in their own order. In the default view an index reaches a few million
+      -- (stream.index), still far below a fuzzy score here.
       if item and item.pinned then
-        return (entry.index or 1) * 1e-6
+        return (entry.index or 1) * 1e-12
       end
       if item and item.passthrough then
         return entry.index or 1
@@ -83,46 +85,118 @@ local function make_sorter(opts)
   })
 end
 
-local function run_default(query, ctx, done)
-  local cfg = ctx.config
-  -- An empty prompt lists every prefix, and only prefixes.
-  if query == "" then
-    return done(prefixes.rows(cfg.prefix_map, cfg.source_map))
+-- After each batch of rows the default view hands over, the selection goes back to the first
+-- row: rows of the last query are gone, and a row that joins may rank first. A selection the user
+-- has moved since the query changed stays on its row instead.
+---@param view { picker: table|nil, moved: boolean, internal: boolean }
+local function after_batch(view)
+  local p = view.picker
+  if not p or p.closed or not p.manager then
+    return
   end
-  -- The prefixes the text could still become ("c" gives c, cm, cmo, ct) are pinned above what the
-  -- default sources find for it, not shown instead of it: "c" also lists the files that match.
-  -- Text with a space can become no prefix.
-  local pinned = query:find("%s") and {} or prefixes.matching(query, cfg.prefix_map, cfg.source_map)
-  local sources = vim.tbl_map(function(id)
-    return cfg.source_map[id]
-  end, cfg.default_sources)
-  -- All at once, with a time limit, so one slow or broken source does not hide the others.
-  util.collect(sources, query, ctx, function(items)
-    done(vim.list_extend(pinned, items))
-  end, util.DEFAULT_TIMEOUT_MS)
+  local entry = p:get_selection()
+  local index = view.moved and entry and p.manager:find_entry(entry)
+  local row = index and p:get_row(index) or p:get_reset_row()
+  if p.manager:get_entry(p:get_index(row)) == entry and p:get_selection_row() == row then
+    return -- already there: do not preview the same row again
+  end
+  view.internal = true
+  local ok, err = pcall(p.set_selection, p, row)
+  view.internal = false
+  if not ok then
+    error(err, 0)
+  end
+end
+
+-- The default view's finder: every default source is asked at once and each one's rows are
+-- handed to Telescope as it answers (stream.find), so a slow source holds up neither the others
+-- nor the typing. Telescope calls it as a function, and close() when the finder is replaced or
+-- the locator closes. Its state outlives a find: :Telescope resume reuses the finder object.
+---@param ctx table
+---@param view { picker: table|nil, moved: boolean, internal: boolean }
+local function default_finder(ctx, view)
+  local state = stream.new()
+  local finder = setmetatable({ entry_maker = make_entry }, {
+    __call = function(self, ...)
+      return self:_find(...)
+    end,
+  })
+
+  function finder:_find(query, process_result, process_complete)
+    local cfg = ctx.config
+    view.moved = false
+    local pinned, sources
+    if query == "" then
+      -- An empty prompt lists every prefix, and only prefixes.
+      pinned, sources = prefixes.rows(cfg.prefix_map, cfg.source_map), {}
+    else
+      -- The prefixes the text could still become ("c" gives c, cm, cmo, ct) are pinned above
+      -- what the default sources find for it: "c" also lists the files that match. Text with a
+      -- space can become no prefix.
+      pinned = query:find("%s") and {} or prefixes.matching(query, cfg.prefix_map, cfg.source_map)
+      sources = vim.tbl_map(function(id)
+        return cfg.source_map[id]
+      end, cfg.default_sources)
+    end
+    stream.find(state, pinned, sources, query, ctx, {
+      -- process_result answers true once the prompt has changed: this find is over.
+      add = function(item, index)
+        local entry = make_entry(item)
+        entry.index = index
+        return process_result(entry)
+      end,
+      chunk = function()
+        after_batch(view)
+      end,
+      complete = function()
+        -- Asked with no entry, process_result only says whether the prompt has changed. A
+        -- completion for an old prompt would end the sorting of the new one.
+        if process_result(nil) then
+          return
+        end
+        -- Telescope's own completion puts the selection back on the first row: let it follow
+        -- the row the user moved to instead, until that completion has run.
+        local p = view.picker
+        if view.moved and p and p.selection_strategy == "reset" then
+          p.selection_strategy = "follow"
+          process_complete()
+          vim.schedule(function()
+            p.selection_strategy = "reset"
+          end)
+        else
+          process_complete()
+        end
+      end,
+      -- One slow or broken source does not hide the others for long.
+      timeout_ms = util.DEFAULT_TIMEOUT_MS,
+    })
+  end
+
+  function finder:close()
+    stream.stop(state)
+  end
+
+  return finder
 end
 
 ---@param id string
 ---@param ctx table
 ---@param live controlk.Live
-local function finder_for(id, ctx, live)
-  local items
+---@param view { picker: table|nil, moved: boolean, internal: boolean }
+local function finder_for(id, ctx, live, view)
   if id == DEFAULT then
-    items = function(query, done)
-      run_default(query, ctx, done)
-    end
-  else
-    local source = ctx.config.source_map[id]
-    items = function(query, done)
-      util.call_source(source, query, ctx, function(rows)
-        -- A source that sets a value: label the row of the value it had when it became active.
-        local ok, saved = live:saved(source)
-        if ok then
-          preview.mark_current(rows, saved)
-        end
-        done(rows)
-      end)
-    end
+    return default_finder(ctx, view)
+  end
+  local source = ctx.config.source_map[id]
+  local function items(query, done)
+    util.call_source(source, query, ctx, function(rows)
+      -- A source that sets a value: label the row of the value it had when it became active.
+      local ok, saved = live:saved(source)
+      if ok then
+        preview.mark_current(rows, saved)
+      end
+      done(rows)
+    end)
   end
 
   return finders.new_dynamic({
@@ -206,11 +280,17 @@ end
 -- selected row, so previews work with the preview pane hidden (a previewer would not be asked).
 -- close_windows runs on every close (Esc, <C-c>, leaving the prompt window), so no preview
 -- outlives the locator. Enter on a row that acts commits first, so nothing is restored.
+-- It also notes in `view` that the selection moved, unless the default view moved it itself
+-- (after_batch).
 ---@param picker table the telescope picker instance
 ---@param live controlk.Live
-local function hook_previews(picker, live)
+---@param view { picker: table|nil, moved: boolean, internal: boolean }
+local function hook_previews(picker, live, view)
   local set_selection = picker.set_selection
   picker.set_selection = function(self, row)
+    if not view.internal then
+      view.moved = true
+    end
     set_selection(self, row)
     local entry = self:get_selection()
     live:select(entry and entry.value)
@@ -363,9 +443,20 @@ function M.open(opts, cfg)
     cmake_root = cmake.find_root(util.buffer_dir(origin_buf), cfg),
     cache = {},
   }
+  -- A default source may start its slow work now (the project's file list), so the first
+  -- keystroke finds it ready.
+  for _, id in ipairs(cfg.default_sources) do
+    local source = cfg.source_map[id]
+    if source and source.prefetch then
+      source.prefetch(ctx)
+    end
+  end
 
   -- The saved value of the active source, when it sets a value (`get` and `set`).
   local live = preview.new()
+  -- The picker instance the default view hands its rows to (a resume makes a new one), and
+  -- whether the user moved the selection since the query changed.
+  local view = { picker = nil, moved = false, internal = false }
   local function source_of(id)
     return id ~= DEFAULT and cfg.source_map[id] or nil
   end
@@ -379,7 +470,7 @@ function M.open(opts, cfg)
       current = id
       -- Leaving a source restores its value; entering one reads `get` again.
       live:activate(source_of(id), ctx)
-      result.updated_finder = finder_for(id, ctx, live)
+      result.updated_finder = finder_for(id, ctx, live, view)
     end
     return result
   end
@@ -426,7 +517,7 @@ function M.open(opts, cfg)
 
   local picker = pickers.new(opts, {
     prompt_title = "Locator",
-    finder = finder_for(DEFAULT, ctx, live),
+    finder = finder_for(DEFAULT, ctx, live, view),
     sorter = make_sorter(opts),
     previewer = previewer,
     on_input_filter_cb = on_input,
@@ -434,7 +525,8 @@ function M.open(opts, cfg)
       -- Here, not after pickers.new: :Telescope resume builds a new instance from this one and
       -- runs attach_mappings again, but copies none of the wrapped methods.
       local instance = action_state.get_current_picker(bufnr)
-      hook_previews(instance, live)
+      view.picker = instance
+      hook_previews(instance, live, view)
       hook_name_float(instance)
       shown = instance
       -- On open and on :Telescope resume: read the active source's value afresh. After an Enter

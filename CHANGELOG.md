@@ -17,6 +17,13 @@ a feature or a breaking change is a minor version, a fix is a patch.
   git project, where the root is the current directory, names browse too.
 - The default view lists the prefixes the text could become first, pinned, and the files below,
   instead of the prefixes alone: `c` lists `c`, `cm`, `cmo` and `ct`, then the files that match.
+- The default view shows each source's rows as soon as that source answers, instead of once
+  every source has: a slow source no longer holds up the others, and keys typed meanwhile are
+  searched at once instead of waiting their turn. Rows keep the order of `default_sources`, so a
+  late row may rank above those shown; the selection then goes back to the first row, unless you
+  moved it since you last typed. The project's file list starts loading when the locator opens,
+  and long lists are handed over a few thousand rows at a time, so typing stays smooth in a
+  project of 50k files.
 
 ### Added
 

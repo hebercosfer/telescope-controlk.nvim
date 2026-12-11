@@ -94,6 +94,15 @@ local function fuzzy(ctx, done)
   end, done)
 end
 
+--- Start listing the project's files when the locator opens, so the first name typed finds them.
+--- Only in a git project: outside one, names browse.
+---@param ctx table
+function M.prefetch(ctx)
+  if in_project(ctx.root) then
+    fuzzy(ctx, function() end)
+  end
+end
+
 --- List one folder: the entries of the typed path's folder whose name starts with what follows
 --- its last slash, folders first. `f` does this for a path; `cm -B` always does, for folders.
 function M.browse(query, ctx, done)

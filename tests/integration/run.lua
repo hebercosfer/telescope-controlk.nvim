@@ -2214,6 +2214,174 @@ local function config_session()
     notices[#notices]
   )
   close(fb)
+
+  say("== the default view streams (T7)")
+  -- A default source that answers only when a check says so, one answer per query: the other
+  -- sources' rows must show before it answers, whatever the machine's speed.
+  local held, asked = {}, {}
+  require("controlk").setup({
+    prefixes = { lsp_classes = "C", eval = false },
+    default_sources = { "files", "held" },
+    sources = {
+      held = {
+        prefix = "zh",
+        title = "Held source",
+        tag = "held",
+        items = function(query, _, done)
+          table.insert(asked, query)
+          held[query] = done
+        end,
+      },
+    },
+  })
+  local function answer(query, extra)
+    local done = held[query]
+    held[query] = nil
+    if done then
+      local row = { text = "held " .. query, passthrough = true }
+      done({ vim.tbl_extend("force", row, extra or {}) })
+    end
+  end
+  fp, fb = open_picker(FIX .. "/proj/src/widget.h")
+  local completions = 0
+  fp:register_completion_callback(function()
+    completions = completions + 1
+  end)
+  local function show(text)
+    vim.api.nvim_buf_set_lines(fb, 0, -1, false, { fp.prompt_prefix .. text })
+  end
+  local function wait_rows(cond)
+    vim.wait(2000, function()
+      return cond(rows_of(fp))
+    end, 5)
+    return rows_of(fp)
+  end
+  local function shows(needle)
+    return function(r)
+      return has_display(r, needle)
+    end
+  end
+  local function first_entry()
+    return fp.manager and fp.manager:get_entry(1)
+  end
+
+  local started = vim.uv.hrtime()
+  show("widget")
+  rows = wait_rows(shows("widget.h"))
+  local first_ms = (vim.uv.hrtime() - started) / 1e6
+  check(
+    "the files show before a slow default source answers",
+    has_display(rows, "widget.h") and not has_tag(rows, "held") and completions == 0,
+    ("%d rows after %.0f ms, %d completions"):format(#rows, first_ms, completions)
+  )
+  check(
+    "the selection is on the first row of the new list, not on a row of the last one",
+    fp:get_selection() ~= nil and fp:get_selection() == first_entry(),
+    fp:get_selection() and fp:get_selection().display
+  )
+  answer("widget", { pinned = true })
+  rows = wait_rows(shows("held widget"))
+  wait(100)
+  check(
+    "its rows join when it answers, and the list completes once",
+    has_display(rows, "held widget") and has_display(rows, "widget.h") and completions == 1,
+    ("%d rows, %d completions"):format(#rows, completions)
+  )
+  check(
+    "a row that joins first takes the selection, when the user has not moved it",
+    fp:get_selection() ~= nil and fp:get_selection().value.text == "held widget",
+    fp:get_selection() and fp:get_selection().display
+  )
+
+  asked, completions = {}, 0
+  show("m")
+  wait(60)
+  show("ma")
+  wait(60)
+  show("mai")
+  rows = wait_rows(function(r)
+    return #asked == 3 and has_display(r, "main.cpp") and not has_display(r, "widget")
+  end)
+  check(
+    "three keys typed while a source is pending are each searched at once",
+    vim.deep_equal(asked, { "m", "ma", "mai" }) and has_display(rows, "main.cpp"),
+    table.concat(asked, ",")
+  )
+  answer("m")
+  answer("ma")
+  wait(150)
+  rows = rows_of(fp)
+  check(
+    "answers to older queries are dropped and do not empty the new list",
+    has_display(rows, "main.cpp") and not has_tag(rows, "held") and completions == 0,
+    ("%d rows, %d completions"):format(#rows, completions)
+  )
+  answer("mai")
+  rows = wait_rows(shows("held mai"))
+  wait(100)
+  check(
+    "the newest answer joins, with one completion for the three keys",
+    has_display(rows, "held mai") and has_display(rows, "main.cpp") and completions == 1,
+    ("%d rows, %d completions"):format(#rows, completions)
+  )
+
+  show("widget")
+  wait_rows(shows("widget.cpp"))
+  actions.move_selection_worse(fb)
+  wait(50)
+  local moved_to = fp:get_selection()
+  answer("widget", { pinned = true })
+  wait_rows(shows("held widget"))
+  wait(150)
+  check(
+    "a selection moved while a source is pending stays on its row when that source answers",
+    moved_to ~= nil and moved_to ~= first_entry() and fp:get_selection() == moved_to,
+    ("moved to %s, now %s"):format(
+      moved_to and moved_to.display,
+      fp:get_selection() and fp:get_selection().display
+    )
+  )
+  close(fb)
+  say(("  first rows after %.0f ms with a default source still pending"):format(first_ms))
+
+  say("== a project of 10k files (T7)")
+  local big = FIX .. "/big"
+  if vim.fn.isdirectory(big .. "/.git") == 0 then
+    for d = 0, 99 do
+      local dir = ("%s/d%02d"):format(big, d)
+      vim.fn.mkdir(dir, "p")
+      for f = 0, 99 do
+        vim.fn.writefile({}, ("%s/f%02d%02d.txt"):format(dir, d, f))
+      end
+    end
+    vim.system({ "git", "init", "-q" }, { cwd = big }):wait()
+  end
+  require("controlk").setup({ prefixes = { lsp_classes = "C", eval = false } })
+  fp, fb = open_picker(big .. "/d00/f0000.txt")
+  completions = 0
+  fp:register_completion_callback(function()
+    completions = completions + 1
+  end)
+  started = vim.uv.hrtime()
+  show("f4")
+  wait(5)
+  show("f42")
+  wait(5)
+  show("f4217")
+  rows = wait_rows(shows("d42/f4217.txt"))
+  local big_ms = (vim.uv.hrtime() - started) / 1e6
+  vim.wait(5000, function()
+    return completions > 0
+  end, 10)
+  wait(100)
+  check(
+    "in a project of 10k files a name finds its file, after every file was matched",
+    has_display(rows, "d42/f4217.txt") and fp.stats.processed == 10000 and completions == 1,
+    ("%.0f ms, %d processed, %d completions"):format(big_ms, fp.stats.processed, completions)
+  )
+  close(fb)
+  say(("  10k files: the file shown %.0f ms after the first key"):format(big_ms))
+
   require("controlk").setup({
     prefixes = { lsp_classes = "C", eval = false },
     default_sources = { "files" },
