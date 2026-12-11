@@ -17,6 +17,9 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/cmdline.lua`: command-line completion (`getcompletion`) and running a command line
   with its output and errors notified; shared by `:` and `lua`.
 - `lua/controlk/cutie.lua`: geometry of the cutie style, pure Lua (`picker.lua` applies it).
+- `lua/controlk/fullname.lua`: the selected row's full name (text, detail, path), cut from the left,
+  and the float that shows it without a preview; Telescope-free (`picker.lua` puts the name in the
+  preview's title, or says where the float goes).
 - `lua/controlk/preview.lua`: the saved value of a get/set source, pure Lua (`picker.lua` feeds it
   the selection).
 - `lua/controlk/builtin.lua`: builtin sources (`find_files`, `lsp_definitions`, `colorscheme`…),

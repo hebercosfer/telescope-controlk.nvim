@@ -210,6 +210,12 @@ The two that do not fit work, with a warning. `layout_config` is passed to Teles
 the Telescope styles. For one call, `:Telescope controlk style=ivy`. Telescope's own `theme=` and
 `layout_strategy=` still work, and win over `style`.
 
+In every style, the preview's title shows the selected row in full, so a row cut off at the list's
+edge can still be read: its text, its detail, and its file as `path:line:column` when neither
+names it. A name too long for the title is cut from the left, keeping its end. Without a preview,
+the name shows in a small floating window next to the selected row, over the editor, when there
+are at least 20 free columns to the right of the list.
+
 ### Cutie
 
 `style = "cutie"` looks like Qt Creator's locator: a small prompt in the bottom-left corner, right
@@ -235,7 +241,7 @@ lists the prefixes. The best match is the row right above the prompt.
   plugin draws it; a floating file tree is not a split, so it gives 60.
 - `cutie.height`: rows of the list, 15 by default. A short screen gets fewer.
 - `cutie.preview`: false turns the preview off. It is also left out when it would be narrower
-  than 20 columns.
+  than 20 columns. Without it, the selected row's full name floats next to the list.
 
 ## Health check
 
