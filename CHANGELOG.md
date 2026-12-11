@@ -65,6 +65,12 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Fixed
 
+- The workspace symbol sources (`s`, `c`, `m`) and `r <name>` answer when a language server has shut
+  down and takes no request; they waited for it, with an empty list. A cached list whose building
+  raised (`?`'s help tags, `:`'s commands, `p`'s files, the CMake model) is built again on the next
+  key, instead of staying empty until the locator is reopened.
+- `:checkhealth controlk` names `s`, not `:` (the commands), among the sources that need a
+  language server.
 - A row whose text holds a newline (an `=` result that `vim.inspect` spreads over lines) is drawn
   on one line. Telescope cannot draw a newline, and its fallback lost rows of a descending list.
 - On Neovim 0.10, `:checkhealth controlk` run from a git project no longer misses the running
