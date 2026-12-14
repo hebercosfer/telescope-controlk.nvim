@@ -177,10 +177,12 @@ File system (`f`)                                *controlk-source-filesystem*
     `src/` in the prompt. It does not create files.
 
     Tab completes the prompt with the selected row, as a shell completes a
-    name: a folder becomes `src/` and its content is listed, a file becomes
-    `src/widget.h` and nothing opens. Tab does the same for a command name in
-    `:` (it puts the name and a space, so its arguments follow), for the
-    completions of `:` and `lua`, and for the prefix rows of `?`. On the first
+    name: a folder becomes `src/` and its content is listed, a file (in `f`
+    or `p`) becomes `src/widget.h` and nothing opens. Tab does the same for a
+    target or test name in `cm`, `cmo` and `ct`, for a command name in `:` (it
+    puts the name and a space, so its arguments follow), for the completions
+    of `:` and `lua`, and for the prefix rows of `?` (`?` stays, the prefix
+    follows it). On the first
     row of `:` and `lua`, the one that runs what you typed, Tab completes the
     best match, as <Tab> on the command line does: `: wri` becomes `: write `.
     On any other row, and on a hint, Tab does nothing, and so does <S-Tab>:
@@ -699,18 +701,18 @@ is the row right above the prompt. The status line and the command line stay vis
 The full name of the selected row                             *controlk-full-name*
 
 A row wider than the list is cut off at the list's edge. The title of the
-preview window shows the selected row in full, and follows the selection, in
-every style: the row's text, its detail, and its file as `path:line:column`
-when neither of them already names it, for example
-`Widget::repaint()  src/widget.cpp:7:6`. A name wider than the title is cut
-from the left, so its end stays: `…/deep/folder/widget.cpp`. A row with no
-file (`!`, `:`, `w`) is named too, over an empty preview. The prompt's title
-stays "Locator". A `preview_title` passed to the picker keeps its title fixed,
-as for any Telescope picker.
+preview window shows the full name of the selected row's file, from the
+working directory (`~/...` outside it), and follows the selection, in every
+style. A name wider than the title is cut from the left, so the file's name
+stays: `…/deep/folder/widget.cpp`. A row with no file (`!`, `:`, `w`) keeps
+the previewer's own title. The prompt's title stays "Locator". A
+`preview_title` passed to the picker keeps its title fixed, as for any
+Telescope picker.
 
 Without a preview window (`cutie.preview = false`, or a layout too narrow for
-one), the name shows in a small floating window on the selected row, from the
-list's right edge over the editor, cut from the left to the room there. It
+one), the whole row (its text, its detail, and its file when neither names it)
+shows in a small floating window on the selected row, from the list's right
+edge over the editor, cut from the left to the room there. It
 needs 20 free columns to the right of the list; with fewer, nothing shows. It
 never takes focus, follows the selection and the screen size, and closes with
 the locator. Its highlight is |hl-NormalFloat|.

@@ -11,19 +11,19 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Added
 
-- The title of the preview window shows the selected row's full name and follows the selection,
-  in every style: its text, its detail, and its file as `path:line:column` when neither names it.
-  A row cut off at the list's edge can now be read, and two files in the same deep folder told
-  apart: a name too long for the title is cut from the left, keeping its end. Without a preview
-  (`cutie.preview = false`, or a layout too narrow for one), the name shows in a small floating
-  window next to the selected row, when at least 20 columns are free to the right of the list.
+- The title of the preview window shows the full name of the selected row's file and follows the
+  selection, in every style, so two files in the same deep folder can be told apart: a name too
+  long for the title is cut from the left, keeping the file's name. Without a preview
+  (`cutie.preview = false`, or a layout too narrow for one), the whole row shows in a small floating
+  window next to it, when at least 20 columns are free to the right of the list, so a row cut off
+  at the list's edge can be read.
 
-- Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file
-  in `f` and in the default view, a command name in `:`, the completions of `:` and `lua`, and
-  the `?` prefix rows. On the row that runs what you typed, in `:` and `lua`, Tab completes the
-  best match, as the command line does (`: wri` becomes `: write `). Other rows do nothing on
-  Tab and on Shift-Tab: the locator has a single selection, so Tab no longer toggles one, as
-  Telescope's own does.
+- Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file in
+  `f` and in the default view, a file in `p`, a target or test name in `cm`, `cmo` and `ct`, a
+  command name in `:`, the completions of `:` and `lua`, and the `?` prefix rows. On the row that
+  runs what you typed, in `:` and `lua`, Tab completes the best match, as the command line does
+  (`: wri` becomes `: write `). Other rows do nothing on Tab and on Shift-Tab: the locator has a
+  single selection, so Tab no longer toggles one, as Telescope's own does.
 - A CMake build folder per project, for `cm`, `cmo` and `ct`, kept in
   `~/.controlk/cmake_build.json`, outside the project, so a project that builds out of tree works.
   The first time no folder is found, a "Choose the build folder…" row asks with `vim.ui.select`:
@@ -53,7 +53,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
   project of 50k files.
 - The CMake sources never run cmake by themselves. Before, a build folder with no CMake model was
   configured again silently, which rewrote the cache of a folder an IDE had configured and could
-  start a rebuild. Now such a folder gets a "Reload CMake model" row that runs cmake when chosen,
+  start a rebuild. Now such a folder gets a "Reload CMake model" row, selected, that runs cmake
+  when chosen,
   and one with no `CMakeCache.txt` the "Configure project" row, which also asks CMake for the
   model.
 - The folder saved for a project wins over `cmake.build_dir`, which stays one string for every
