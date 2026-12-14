@@ -61,7 +61,8 @@ describe("filesystem source", function()
   end)
 
   it("keeps an absolute path absolute", function()
-    assert.are.equal(root .. "/lua/", find(list(root .. "/"), "lua/").query)
+    -- Typed with "\\" on Windows, the folder's query is written with "/", as f does there.
+    assert.are.equal(vim.fs.normalize(root) .. "/lua/", find(list(root .. "/"), "lua/").query)
   end)
 
   it("gives a file its complete text and a folder its query", function()

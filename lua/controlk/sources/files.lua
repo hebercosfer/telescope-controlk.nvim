@@ -12,7 +12,9 @@ local source = {
 ---@return string[]
 function source.rg_command(opts)
   opts = opts or {}
-  local cmd = { "rg", "--files" }
+  -- "/" on Windows too, where rg would print "\\": git ls-files, f's folders and Tab write "/",
+  -- so a typed "lua/util" matches the files.
+  local cmd = { "rg", "--files", "--path-separator", "/" }
   if opts.hidden then
     vim.list_extend(cmd, { "--hidden", "--glob", "!.git" })
   end
