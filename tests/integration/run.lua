@@ -329,9 +329,19 @@ local function names_source()
     tag = "name",
     items = function(_, _, done)
       done({
-        { text = LONG, detail = "long-detail", passthrough = true },
+        {
+          text = LONG,
+          detail = "src/widget.h",
+          path = FIX .. "/proj/src/widget.h",
+          passthrough = true,
+        },
         { text = "second row", passthrough = true },
-        { text = HUGE, passthrough = true },
+        -- A file's name longer than the title: deep folders, each shorter than a file name may be.
+        {
+          text = HUGE,
+          path = FIX .. "/proj/" .. string.rep("xxxxxxxxxx/", 30) .. "tail-end.cpp",
+          passthrough = true,
+        },
         { text = "line one\nline two", passthrough = true },
         {
           text = "widget.cpp",
@@ -403,9 +413,16 @@ local function fullname_title_checks(style, opts)
   local entry = state.get_selected_entry()
   local wider = entry ~= nil
     and vim.fn.strdisplaywidth(entry.display) > vim.api.nvim_win_get_width(picker.results_win)
+  -- The title of a row's file, or the previewer's own for a row with none.
+  local function titled_file(item)
+    return titled(picker, item.path and vim.fn.fnamemodify(item.path, ":~:.") or "Grep Preview")
+  end
   check(
-    style .. ": a row wider than the list shows its full name in the preview's title",
-    #rows == 5 and wider and titled(picker, LONG .. "  long-detail"),
+    style .. ": the preview's title is the file's full name, without the row's text",
+    #rows == 5
+      and wider
+      and titled(picker, "src/widget.h")
+      and border_top(picker.preview_border):find(LONG, 1, true) == nil,
     border_top(picker.preview_border)
   )
   check(
@@ -419,13 +436,11 @@ local function fullname_title_checks(style, opts)
   entry = state.get_selected_entry()
   check(
     style .. ": the title follows move_selection_next",
-    entry ~= nil
-      and entry.value.text ~= LONG
-      and border_top(picker.preview_border):find(" " .. entry.value.text, 1, true) ~= nil,
+    entry ~= nil and entry.value.text ~= LONG and titled_file(entry.value),
     border_top(picker.preview_border)
   )
   select_text(prompt, HUGE)
-  local cut = border_top(picker.preview_border):match(" (…x+%-tail%-end) ")
+  local cut = on_screen(border_top(picker.preview_border)):match(" (…[x/]+tail%-end%.cpp) ")
   local budget = vim.api.nvim_win_get_width(picker.preview_win) - 4
   check(
     style .. ": a name wider than the title is cut from the left, keeping its end",
@@ -435,32 +450,26 @@ local function fullname_title_checks(style, opts)
   local ok = pcall(select_text, prompt, "line one\nline two")
   check(
     style .. ": a row whose text holds a newline does not raise, in the list or the title",
-    ok and has_display(rows, "line one line two") and titled(picker, "line one line two"),
+    ok and has_display(rows, "line one line two") and titled(picker, "Grep Preview"),
     border_top(picker.preview_border)
   )
   select_text(prompt, "widget.cpp")
   check(
-    style .. ": a row with a file shows path:lnum:col",
-    titled(picker, "widget.cpp  src/widget.cpp:7:6"),
+    style .. ": a row with a line number shows its file alone",
+    titled(picker, "src/widget.cpp"),
     border_top(picker.preview_border)
   )
   type_text(picker, prompt, "c Widget")
   entry = state.get_selected_entry()
-  local where = entry
-    and ("%s:%d:%d"):format(
-      vim.fn.fnamemodify(entry.value.path or "", ":~:."),
-      entry.value.lnum or 0,
-      entry.value.col or 0
-    )
   check(
-    style .. ": a symbol row shows path:lnum:col",
-    entry ~= nil and titled(picker, entry.value.text .. "  " .. where),
+    style .. ": a symbol row shows its file",
+    entry ~= nil and entry.value.path ~= nil and titled_file(entry.value),
     border_top(picker.preview_border)
   )
   type_text(picker, prompt, "! echo controlk-title")
   check(
-    style .. ": a row with no file (!) shows its text",
-    border_top(picker.preview_border):find(" echo controlk-title  ", 1, true) ~= nil,
+    style .. ": a row with no file (!) keeps the previewer's title",
+    titled(picker, "Grep Preview"),
     border_top(picker.preview_border)
   )
   close(prompt)
@@ -491,8 +500,8 @@ local function fullname_checks()
   local config = float and vim.api.nvim_win_get_config(float)
   local pos = float and vim.api.nvim_win_get_position(float)
   check(
-    "without a preview, the full name floats next to the list",
-    float ~= nil and float_text(float) == LONG .. "  long-detail",
+    "without a preview, the whole row floats next to the list",
+    float ~= nil and float_text(float) == LONG .. "  src/widget.h",
     float and float_text(float)
   )
   check(
@@ -718,6 +727,12 @@ local function build_folder_checks()
   check(
     "a folder with a cache and no model offers Reload CMake model",
     rows ~= nil and row_with(rows, "Reload CMake model") ~= nil
+  )
+  local selected = require("telescope.actions.state").get_selected_entry()
+  check(
+    "and selects it, so Enter reloads",
+    selected ~= nil and selected.value.text:find("Reload CMake model", 1, true) == 1,
+    selected and selected.value.text
   )
   vim.wait(1000, function()
     return false
@@ -956,8 +971,24 @@ local function lsp_and_cmake()
     return item.tag == "c"
   end)
   check(
-    "tab on a prefix row puts the prefix in the input",
+    "tab on a row of ? keeps ? and writes the prefix after it",
+    input_line() == picker.prompt_prefix .. "? c",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "c")
+  tab_row(function(item)
+    return item.tag == "c" and item.prompt == "c "
+  end)
+  check(
+    "tab on a prefix suggestion with no prefix typed writes the prefix",
     input_line() == picker.prompt_prefix .. "c ",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "p wid")
+  tab_row(is_text("src/widget.cpp"))
+  check(
+    "tab on a p row writes the file after the prefix",
+    input_line() == picker.prompt_prefix .. "p src/widget.cpp",
     vim.inspect(input_line())
   )
   type_text(picker, prompt, "c ")
@@ -1408,6 +1439,35 @@ local function lsp_and_cmake()
       run_all = r.value
     end
   end
+
+  -- Tab completes a target's or a test's name after the prefix, as it does a file's in f.
+  local function tab_completes(query, text)
+    -- The keys Telescope queued as pickers opened ("A", to insert) wait for this in a headless
+    -- run: drain them first, so they do not type into the prompt after the query.
+    vim.api.nvim_set_current_win(picker.prompt_win)
+    pcall(vim.api.nvim_feedkeys, "", "x", false)
+    type_text(picker, prompt, query)
+    for _ = 1, #rows_of(picker) do
+      local entry = state.get_selected_entry()
+      if entry and entry.value.text == text then
+        break
+      end
+      actions.move_selection_next(prompt)
+    end
+    vim.api.nvim_set_current_win(picker.prompt_win)
+    pcall(vim.api.nvim_feedkeys, vim.keycode("<Tab>"), "x", false)
+    settle(picker)
+    local line = vim.api.nvim_buf_get_lines(prompt, 0, 1, false)[1]
+    local prefix = query:match("^%S+")
+    check(
+      ("tab on a %s row writes its name after the prefix"):format(prefix),
+      line == picker.prompt_prefix .. prefix .. " " .. text,
+      vim.inspect(line)
+    )
+  end
+  tab_completes("cm ", "app")
+  tab_completes("cmo ", "app")
+  tab_completes("ct ", "smoke")
   close(prompt)
 
   -- the picker resolves build-ninja here (build-mk is not configured); start from a clean state
@@ -2536,11 +2596,15 @@ local function prepare()
   vim.cmd.helptags(vim.fn.getcwd() .. "/doc")
   if not os.getenv("FIXTURES") then
     vim.fn.mkdir(FIX, "p")
-    -- In Lua, not cp: Windows has none for system().
+    -- In Lua, not cp: Windows has none for system(). A build folder left in a fixture (from
+    -- trying controlk on it) stays behind: the harness configures its own.
     for name, kind in vim.fs.dir(SRC, { depth = math.huge }) do
+      if name:match("^[^/]+/build") then
+        kind = "skipped"
+      end
       if kind == "directory" then
         vim.fn.mkdir(FIX .. "/" .. name, "p")
-      else
+      elseif kind == "file" then
         vim.fn.writefile(vim.fn.readfile(SRC .. "/" .. name, "b"), FIX .. "/" .. name, "b")
       end
     end

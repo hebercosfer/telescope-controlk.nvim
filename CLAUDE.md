@@ -21,9 +21,9 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/cmdline.lua`: command-line completion (`getcompletion`) and running a command line
   with its output and errors notified; shared by `:` and `lua`.
 - `lua/controlk/cutie.lua`: geometry of the cutie style, pure Lua (`picker.lua` applies it).
-- `lua/controlk/fullname.lua`: the selected row's full name (text, detail, path), cut from the left,
-  and the float that shows it without a preview; Telescope-free (`picker.lua` puts the name in the
-  preview's title, or says where the float goes).
+- `lua/controlk/fullname.lua`: the selected row's file name for the preview's title, and the float
+  that shows the whole row (text, detail, path) without a preview, both cut from the left;
+  Telescope-free (`picker.lua` puts the name in the title, or says where the float goes).
 - `lua/controlk/stream.lua`: the default view streamed, pure Lua: each source's rows handed over
   as it answers, in chunks, for the newest query only (`picker.lua` hands them to Telescope).
 - `lua/controlk/preview.lua`: the saved value of a get/set source, pure Lua (`picker.lua` feeds it
@@ -50,7 +50,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   row's value (`value` or `text`). `preview.lua` keeps the saved value; `item.source` finds it.
 - `query` and `complete` are the text after the prefix: Enter on a row with `query` (a folder in
   `f`) and Tab on a row with `query` or `complete` write it into the input; Tab on a row with
-  `prompt` writes that. Tab does nothing on any other row.
+  `prompt` writes that, except a `?` row with a prefix typed, where its `complete` goes after the
+  prefix. Tab does nothing on any other row.
 - `prompt` means picking the item replaces the input with that text instead of acting (the `?`
   list, prefix suggestions). `pinned = true` means the item ranks before every unpinned item, in
   its own order (prefix suggestions).
@@ -78,7 +79,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 350/350; LSP+CMake 146/146;
+Both must pass before a commit. The last recorded results: unit 356/356; LSP+CMake 152/152;
 config 68/68; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.

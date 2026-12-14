@@ -306,10 +306,11 @@ local function hook_previews(picker, live, view)
   end
 end
 
--- The preview's title names the selected row in full (T26). Telescope asks the previewer for its
--- title on every selection and after a resize, and redraws the border when the title changed.
--- plenary would cut a long title from the right, dropping the end that tells two rows apart, so it
--- is cut here, from the left, to the preview's width minus 4. A title option (preview_title)
+-- The preview's title names the selected row's file in full (T26); a row with no file keeps the
+-- previewer's own title. Telescope asks the previewer for its title on every selection and after
+-- a resize, and redraws the border when the title changed. plenary would cut a long title from
+-- the right, dropping the file's name, so it is cut here, from the left, to the preview's width
+-- minus 4. A title option (preview_title)
 -- freezes the title, as for any picker. `current` gives the picker on screen: :Telescope resume
 -- builds a new one around the same previewer.
 ---@param previewer table the telescope previewer instance
@@ -321,9 +322,9 @@ local function name_in_title(previewer, current)
     local win = picker and picker.preview_win
     if entry and type(entry.value) == "table" and win and vim.api.nvim_win_is_valid(win) then
       local ok, text = pcall(function()
-        return fullname.build(entry.value, vim.api.nvim_win_get_width(win) - 4)
+        return fullname.title(entry.value, vim.api.nvim_win_get_width(win) - 4)
       end)
-      if ok and text ~= "" then
+      if ok and text and text ~= "" then
         return text
       end
     end
@@ -475,14 +476,20 @@ function M.open(opts, cfg)
     return result
   end
 
+  -- The prefix typed in the prompt, or nil. Read from the buffer: action_state.get_current_line()
+  -- holds the prompt after on_input_filter_cb, without the prefix.
+  local function typed_prefix(prompt_bufnr)
+    local p = action_state.get_current_picker(prompt_bufnr)
+    local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
+    local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
+    return prefix
+  end
+
   -- Replace the text after the prefix with `text`, keeping the prefix as typed: "f lua/" becomes
   -- "f lua/controlk/". Enter on a folder and Tab both write the input this way.
   local function set_query(prompt_bufnr, text)
     local p = action_state.get_current_picker(prompt_bufnr)
-    -- The prompt as typed: action_state.get_current_line() holds it after on_input_filter_cb,
-    -- without the prefix.
-    local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
-    local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
+    local prefix = typed_prefix(prompt_bufnr)
     -- With no prefix typed, a name that reads as one ("c notes.txt") would switch the source:
     -- "./" keeps it a path from the project root.
     if not prefix and parse.parse(text, cfg.prefix_map) then
@@ -501,7 +508,9 @@ function M.open(opts, cfg)
     if not item or item.hint then
       return
     end
-    if item.prompt then
+    -- A row of the ? list has both: the prompt Enter switches to, and the prefix Tab writes after
+    -- "?", which stays.
+    if item.prompt and not (item.complete and typed_prefix(prompt_bufnr)) then
       action_state.get_current_picker(prompt_bufnr):set_prompt(item.prompt)
     elseif item.complete or item.query then
       set_query(prompt_bufnr, item.complete or item.query)

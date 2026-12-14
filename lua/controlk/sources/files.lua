@@ -59,7 +59,7 @@ function source.items(_, ctx, done)
   source.list(ctx, function(paths)
     local items = {}
     for _, rel in ipairs(paths) do
-      table.insert(items, { text = rel, path = ctx.root .. "/" .. rel })
+      table.insert(items, { text = rel, path = ctx.root .. "/" .. rel, complete = rel })
     end
     done(items)
   end)

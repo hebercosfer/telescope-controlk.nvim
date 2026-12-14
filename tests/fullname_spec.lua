@@ -148,3 +148,29 @@ describe("fullname.float", function()
     float:close() -- twice is harmless
   end)
 end)
+
+describe("fullname.title", function()
+  it(
+    "is the file's full name from the working directory, without the row's text or line",
+    function()
+      local item = {
+        text = "Widget::repaint()",
+        detail = "src/widget.cpp:7:6",
+        path = cwd .. "/src/widget.cpp",
+        lnum = 7,
+        col = 6,
+      }
+      assert.are.equal("src/widget.cpp", slashed(fullname.title(item, 80)))
+    end
+  )
+
+  it("is nil for a row with no file", function()
+    assert.is_nil(fullname.title({ text = "echo hi" }, 80))
+    assert.is_nil(fullname.title({ text = "Marks", path = "" }, 80))
+  end)
+
+  it("cuts a long name from the left, keeping the file's name", function()
+    local item = { text = "x", path = cwd .. "/a/very/deep/folder/widget.cpp" }
+    assert.are.equal("…der/widget.cpp", slashed(fullname.title(item, 15)))
+  end)
+end)

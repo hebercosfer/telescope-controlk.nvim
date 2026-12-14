@@ -169,10 +169,11 @@ local function error_items(state, tag, ctx, id, query)
         end)
       end,
     })
-  elseif state.reload then
-    table.insert(items, reload_item(state, ctx, id, query))
-  elseif state.configure and state.root then
-    table.insert(items, configure_item(state))
+  elseif state.reload or (state.configure and state.root) then
+    local item = state.reload and reload_item(state, ctx, id, query) or configure_item(state)
+    -- Selected, as "Choose" is: the message row above it would open the help on Enter.
+    item.pinned = true
+    table.insert(items, item)
   end
   return items
 end
@@ -254,6 +255,7 @@ return {
         for _, target in ipairs(state.model.targets) do
           table.insert(items, {
             text = target.name,
+            complete = target.name,
             detail = type_label(target.type),
             tag = "build",
             run = function()
@@ -280,6 +282,7 @@ return {
           if target.path then
             table.insert(items, {
               text = target.name,
+              complete = target.name,
               detail = ("%s  %s:%d"):format(
                 type_label(target.type),
                 vim.fn.fnamemodify(target.path, ":~:."),
@@ -328,6 +331,7 @@ return {
           for _, name in ipairs(result.names) do
             table.insert(items, {
               text = name,
+              complete = name,
               tag = "test",
               run = function()
                 util.terminal({

@@ -378,3 +378,52 @@ describe("cm -B", function()
     assert.are.same({ "-B build-x/" }, queries)
   end)
 end)
+
+describe("cm before the model is loaded", function()
+  local root
+
+  before_each(function()
+    root = vim.fn.tempname()
+    vim.fn.mkdir(root .. "/build", "p")
+    vim.fn.writefile({ "project(p)" }, root .. "/CMakeLists.txt")
+    root = vim.fs.normalize(vim.uv.fs_realpath(root))
+  end)
+
+  after_each(function()
+    vim.fn.delete(root, "rf")
+  end)
+
+  local function rows()
+    local items
+    local ctx = {
+      root = root,
+      cmake_root = root,
+      cache = {},
+      config = { cmake = { build_dir = "build" } },
+    }
+    require("controlk.sources.cmake").cmake_targets.items("", ctx, function(result)
+      items = result
+    end)
+    vim.wait(5000, function()
+      return items ~= nil
+    end, 10)
+    return items
+  end
+
+  -- A pinned row is the one selected: Enter must act, not open the help of the message row.
+  local function assert_action(items, text)
+    assert.are.equal(2, #items)
+    assert.is_true(items[1].hint)
+    assert.are.equal(1, items[2].text:find(text, 1, true), items[2].text)
+    assert.is_true(items[2].pinned)
+  end
+
+  it("selects Reload CMake model for a folder with a cache and no model", function()
+    vim.fn.writefile({ "# cache" }, root .. "/build/CMakeCache.txt")
+    assert_action(rows(), "Reload CMake model")
+  end)
+
+  it("selects Configure project for a folder with no cache", function()
+    assert_action(rows(), "Configure project")
+  end)
+end)

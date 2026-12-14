@@ -1,6 +1,6 @@
--- The full name of the selected row, for the preview's title or, without a preview, a small
--- floating window next to the list. A row longer than the list is clipped there without a mark;
--- this shows all of it. Telescope-free: picker.lua says where, this says what.
+-- The full name of the selected row. The preview's title shows its file's name; without a
+-- preview, a small floating window next to the list shows the whole row, which is clipped there
+-- without a mark when longer than the list. Telescope-free: picker.lua says where, this says what.
 
 local M = {}
 
@@ -61,7 +61,26 @@ function M.cut(s, width)
   return ELLIPSIS .. vim.fn.strcharpart(s, start)
 end
 
---- The full name of `item`, cut to `width` display columns.
+--- The preview's title: the full name of the row's file from the working directory ("~/..."
+--- outside it), cut to `width` display columns, without the row's text or line. Nil for a row
+--- with no file.
+---@param item table
+---@param width integer
+---@return string|nil
+function M.title(item, width)
+  local path = type(item.path) == "string" and item.path or ""
+  if path == "" then
+    return nil
+  end
+  local name = vim.fn.fnamemodify(path, ":~:.")
+  -- "/" on Windows too, as the file rows list paths.
+  if vim.fn.has("win32") == 1 then
+    name = slashed(name)
+  end
+  return M.cut((name:gsub("%c", " ")), width)
+end
+
+--- The whole row of `item` for the float, cut to `width` display columns.
 ---@param item table
 ---@param width integer
 ---@return string
