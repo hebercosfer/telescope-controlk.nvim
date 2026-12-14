@@ -18,7 +18,15 @@ pair, a breaking change or a dropped pair is a minor.
 2. Release PR on `release/X.Y.Z`: set `lua/controlk/version.lua` to `X.Y.Z`, rename
    `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (and start a new empty `## [Unreleased]`), and
    check the README's tested pairs and the `### Compatibility` list. Merge once CI is green.
-3. Tag the merge commit and push the tag:
+3. Before tagging any release candidate, run CI on Windows and macOS: pull requests run on Ubuntu
+   only, so the gate would otherwise be the first run there. On the branch the candidate comes from,
+   before merging it:
+
+       gh workflow run ci.yml --ref <branch> -f os=windows-latest
+       gh workflow run ci.yml --ref <branch> -f os=macos-latest
+
+   Run them one at a time: a second run on the same branch cancels the first. Then tag the merge
+   commit and push the tag:
 
        git tag -a vX.Y.Z-rc.1 -m "controlk X.Y.Z, release candidate 1" <merge commit>
        git push origin vX.Y.Z-rc.1
@@ -32,7 +40,8 @@ pair, a breaking change or a dropped pair is a minor.
    - In a real CMake project: `c`, `m`, `s`, `cm` building one target, `ct` running the tests,
      and `w` opening a search URL.
    - Record the Neovim and Telescope versions used.
-5. If a blocking check fails, fix it on `main` by PR, and tag `rc.2` on the new merge commit.
+5. If a blocking check fails, fix it on `main` by PR, run step 3's Windows and macOS CI on its
+   branch, and tag `rc.2` on the new merge commit.
 6. When the gate is green and the smoke test passed, tag `vX.Y.Z` on the same commit as the
    passing candidate. The workflow refuses it unless a green rc exists for that commit and
    `version.lua` and the CHANGELOG heading match. It then publishes the release with the
