@@ -96,10 +96,19 @@ local function check(name, cond, detail)
   say((cond and "PASS " or "FAIL ") .. name .. (detail and ("  -- " .. detail) or ""))
 end
 
+-- Windows shows some paths with "\\" (LSP and mark details, the full-name title), and the checks
+-- are written with "/": on-screen text is compared with "/" on every platform.
+local function on_screen(s)
+  if type(s) == "string" and vim.fn.has("win32") == 1 then
+    return (s:gsub("\\", "/"))
+  end
+  return s
+end
+
 local function rows_of(picker)
   local rows = {}
   for entry in picker.manager:iter() do
-    table.insert(rows, { display = entry.display, value = entry.value })
+    table.insert(rows, { display = on_screen(entry.display), value = entry.value })
   end
   return rows
 end
@@ -158,7 +167,7 @@ end
 
 local function has_display(rows, needle)
   for _, r in ipairs(rows) do
-    if r.display:find(needle, 1, true) then
+    if r.display:find(on_screen(needle), 1, true) then
       return true
     end
   end
@@ -345,7 +354,8 @@ local function border_top(border)
 end
 
 local function titled(picker, text)
-  return border_top(picker.preview_border):find(" " .. text .. " ", 1, true) ~= nil
+  return on_screen(border_top(picker.preview_border)):find(" " .. on_screen(text) .. " ", 1, true)
+    ~= nil
 end
 
 local function next_row(prompt)

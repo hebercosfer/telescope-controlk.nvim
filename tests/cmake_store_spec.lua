@@ -64,7 +64,8 @@ describe("cmake_store", function()
   it("keys a project by its real path, so a symbolic link finds the same entry", function()
     local root = project("proj")
     local link = home .. "/link"
-    assert(vim.uv.fs_symlink(root, link))
+    -- dir: Windows makes a file link otherwise, which does not lead into the folder.
+    assert(vim.uv.fs_symlink(root, link, { dir = true }))
     store.set(link, "/abs/b")
     assert.are.equal("/abs/b", store.get(root))
     local map = vim.json.decode(table.concat(vim.fn.readfile(store.file()), "\n"))

@@ -34,6 +34,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Changed
 
+- On Windows, `p`, `f`, the default view and `find_files` list files with forward slashes, as
+  `f`'s folders and Tab already write them, so a typed `lua/util` finds `lua/util.lua`.
 - `f` and the default view find files fuzzily across the project, as Telescope's `find_files`
   does: `f wdgt` and `wdgt` find `src/widget.h`. They use `p`'s list, with its `files.hidden` and
   `files.ignored`. A path still browses one folder at a time, as a shell completes one: `.`,

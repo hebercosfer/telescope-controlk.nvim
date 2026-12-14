@@ -102,9 +102,9 @@ describe("builtin.find_files", function()
   end)
 
   it("builds rg's argv from hidden and no_ignore", function()
-    assert.are.same({ "rg", "--files" }, builtin.find_command({}))
+    assert.are.same({ "rg", "--files", "--path-separator", "/" }, builtin.find_command({}))
     assert.are.same(
-      { "rg", "--files", "--hidden", "--glob", "!.git", "--no-ignore" },
+      { "rg", "--files", "--path-separator", "/", "--hidden", "--glob", "!.git", "--no-ignore" },
       builtin.find_command({ hidden = true, no_ignore = true })
     )
   end)
@@ -394,7 +394,8 @@ describe("builtin LSP sources when the request fails", function()
     local items = rows(src, ctx)
     assert.are.equal(1, #items)
     assert.is_nil(items[1].hint)
-    assert.are.equal(path, items[1].path)
+    -- The server's URI comes back with the platform's separators ("\\" on Windows).
+    assert.are.equal(path, vim.fs.normalize(items[1].path))
   end)
 
   it("answers with a hint when building the request raises, and lists once it works", function()

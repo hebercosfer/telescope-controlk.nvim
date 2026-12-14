@@ -2,6 +2,11 @@ local fullname = require("controlk.fullname")
 
 local cwd = vim.fn.getcwd()
 
+-- The path fullname appends is relative in the platform's own form: "\\" on Windows.
+local function slashed(s)
+  return (s:gsub("\\", "/"))
+end
+
 describe("fullname.text", function()
   it("is the text, then the detail after two spaces", function()
     assert.are.equal("main  run", fullname.text({ text = "main", detail = "run" }))
@@ -11,9 +16,9 @@ describe("fullname.text", function()
 
   it("adds the relative path, line and column of a row whose text and detail lack it", function()
     local item = { text = "Widget::repaint()", path = cwd .. "/src/widget.cpp", lnum = 7, col = 6 }
-    assert.are.equal("Widget::repaint()  src/widget.cpp:7:6", fullname.text(item))
+    assert.are.equal("Widget::repaint()  src/widget.cpp:7:6", slashed(fullname.text(item)))
     item = { text = "widget.cpp", path = cwd .. "/src/widget.cpp" }
-    assert.are.equal("widget.cpp  src/widget.cpp", fullname.text(item))
+    assert.are.equal("widget.cpp  src/widget.cpp", slashed(fullname.text(item)))
     item = { text = "x", path = cwd .. "/a.lua", lnum = 3 }
     assert.are.equal("x  a.lua:3", fullname.text(item))
   end)
@@ -29,6 +34,15 @@ describe("fullname.text", function()
       col = 6,
     }
     assert.are.equal("w.repaint();  src/widget.cpp:7:6", fullname.text(location))
+  end)
+
+  -- On Windows the row may hold "/" where the relative path has "\\", or the other way round.
+  it("finds a path the row already holds whatever its separators", function()
+    local path = cwd .. "/src/widget.cpp"
+    local item = { text = "src\\widget.cpp", path = path }
+    assert.are.equal("src\\widget.cpp", fullname.text(item))
+    item = { text = "x", detail = "src\\widget.cpp:3", path = path, lnum = 3 }
+    assert.are.equal("x  src\\widget.cpp:3", fullname.text(item))
   end)
 
   it("ignores an empty path", function()

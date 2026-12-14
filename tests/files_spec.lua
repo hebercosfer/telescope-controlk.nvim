@@ -2,19 +2,25 @@ local files = require("controlk.sources.files")
 
 describe("files source rg command", function()
   it("lists what rg lists by default", function()
-    assert.are.same({ "rg", "--files" }, files.rg_command(nil))
-    assert.are.same({ "rg", "--files" }, files.rg_command({ hidden = false, ignored = false }))
+    assert.are.same({ "rg", "--files", "--path-separator", "/" }, files.rg_command(nil))
+    assert.are.same(
+      { "rg", "--files", "--path-separator", "/" },
+      files.rg_command({ hidden = false, ignored = false })
+    )
   end)
 
   it("adds hidden paths, never .git itself", function()
     assert.are.same(
-      { "rg", "--files", "--hidden", "--glob", "!.git" },
+      { "rg", "--files", "--path-separator", "/", "--hidden", "--glob", "!.git" },
       files.rg_command({ hidden = true })
     )
   end)
 
   it("adds ignored files", function()
-    assert.are.same({ "rg", "--files", "--no-ignore" }, files.rg_command({ ignored = true }))
+    assert.are.same(
+      { "rg", "--files", "--path-separator", "/", "--no-ignore" },
+      files.rg_command({ ignored = true })
+    )
   end)
 end)
 
@@ -22,7 +28,8 @@ describe("files.list", function()
   local function new_ctx(root)
     return { root = root, cache = {}, config = { files = { hidden = false, ignored = false } } }
   end
-  -- The list, waited for, with "/" separators, sorted (a copy: the cached list is shared).
+  -- The list as given, with "/" separators on every platform, waited for and sorted (a copy: the
+  -- cached list is shared).
   local function list(ctx)
     local got
     files.list(ctx, function(paths)
@@ -31,9 +38,7 @@ describe("files.list", function()
     vim.wait(5000, function()
       return got ~= nil
     end, 10)
-    local copy = vim.tbl_map(function(p)
-      return (p:gsub("\\", "/"))
-    end, got or {})
+    local copy = vim.list_extend({}, got or {})
     table.sort(copy)
     return copy
   end

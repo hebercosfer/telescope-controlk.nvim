@@ -105,11 +105,23 @@ end)
 describe("util.buffer_dir and util.project_root", function()
   local cwd, dir, buf
 
+  -- macOS's temp folder is /var, a link to /private/var, and Windows names it two ways too.
+  local function real(path)
+    return vim.fs.normalize(vim.uv.fs_realpath(path) or path)
+  end
+
+  -- Absolute as given (a relative "." would resolve to the cwd and hide it), then the same folder.
+  local function assert_folder(expected, got)
+    assert.is_true(util.is_absolute(got), got)
+    assert.are.equal(expected, real(got))
+  end
+
   before_each(function()
     cwd = vim.fn.getcwd()
-    dir = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+    dir = vim.fn.tempname()
     vim.fn.mkdir(dir .. "/.git", "p")
     vim.fn.mkdir(dir .. "/src", "p")
+    dir = real(dir)
     vim.cmd.cd(dir)
     buf = vim.api.nvim_create_buf(true, true)
   end)
@@ -122,12 +134,12 @@ describe("util.buffer_dir and util.project_root", function()
 
   it("gives a file's folder", function()
     vim.api.nvim_buf_set_name(buf, dir .. "/src/a.c")
-    assert.are.equal(dir .. "/src", vim.fs.normalize(util.buffer_dir(buf)))
-    assert.are.equal(dir, vim.fs.normalize(util.project_root(buf)))
+    assert_folder(dir .. "/src", util.buffer_dir(buf))
+    assert_folder(dir, util.project_root(buf))
   end)
 
   it("gives the cwd for a buffer with no name", function()
-    assert.are.equal(dir, vim.fs.normalize(util.buffer_dir(buf)))
+    assert_folder(dir, util.buffer_dir(buf))
   end)
 
   -- :checkhealth runs in a buffer named health://. vim.fs.dirname cut it to "health:/", which
@@ -136,8 +148,8 @@ describe("util.buffer_dir and util.project_root", function()
   for _, name in ipairs({ "health://", "term://~//123:/bin/sh", "oil:///tmp/x/" }) do
     it("gives the cwd, and its absolute project root, for a buffer named " .. name, function()
       vim.api.nvim_buf_set_name(buf, name)
-      assert.are.equal(dir, vim.fs.normalize(util.buffer_dir(buf)))
-      assert.are.equal(dir, vim.fs.normalize(util.project_root(buf)))
+      assert_folder(dir, util.buffer_dir(buf))
+      assert_folder(dir, util.project_root(buf))
     end)
   end
 end)

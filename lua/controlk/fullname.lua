@@ -9,6 +9,11 @@ M.MIN_ROOM = 20
 
 local ELLIPSIS = "…"
 
+-- To compare paths: on Windows one side may use "\\" and the other "/".
+local function slashed(s)
+  return (s:gsub("\\", "/"))
+end
+
 --- The row's text, then its detail after two spaces, as the list shows them without the tag.
 --- A row with a path that neither of them holds gets `path:lnum:col` too, the path relative to
 --- the working directory. Control characters become spaces: a newline throws inside a border,
@@ -22,7 +27,8 @@ function M.text(item)
   local path = type(item.path) == "string" and item.path or ""
   if path ~= "" then
     local rel = vim.fn.fnamemodify(path, ":~:.")
-    if not text:find(rel, 1, true) and not detail:find(rel, 1, true) then
+    local key = slashed(rel)
+    if not slashed(text):find(key, 1, true) and not slashed(detail):find(key, 1, true) then
       if item.lnum then
         rel = rel .. ":" .. item.lnum .. (item.col and (":" .. item.col) or "")
       end
