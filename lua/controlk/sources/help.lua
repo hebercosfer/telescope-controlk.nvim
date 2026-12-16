@@ -21,7 +21,7 @@ local function all_tags(ctx, done)
         local tag, doc = line:match("^([^\t]+)\t([^\t]+)\t")
         if tag and tag:sub(1, 1) ~= "!" and not files[tag] then
           files[tag] = doc
-          table.insert(rows, { text = tag, detail = doc, run = opener(tag) })
+          table.insert(rows, { text = tag, complete = tag, detail = doc, run = opener(tag) })
         end
       end
     end
@@ -46,6 +46,7 @@ local function prefix_rows(text, cfg, files)
     if files[tag] then
       table.insert(sections, {
         text = tag,
+        complete = tag,
         detail = files[tag],
         pinned = true,
         passthrough = true,
@@ -78,6 +79,7 @@ return {
           seen[tag] = true
           table.insert(list, {
             text = tag,
+            complete = tag,
             detail = tags.files[tag],
             pinned = true,
             passthrough = true,

@@ -1,5 +1,13 @@
+-- The row is the expression; its result is the preview's lines (and follows the row's text when
+-- there is no preview window). A whole error shows there too.
 local function hint(text)
-  return { text = text, tag = "lua", hint = true, passthrough = true }
+  return {
+    text = text,
+    preview = vim.split(text, "\n"),
+    tag = "lua",
+    hint = true,
+    passthrough = true,
+  }
 end
 
 return {
@@ -23,8 +31,8 @@ return {
     local text = type(result) == "string" and result or vim.inspect(result)
     done({
       {
-        text = text,
-        detail = query,
+        text = query,
+        preview = vim.split(text, "\n"),
         passthrough = true,
         -- Enter copies the result to the unnamed register.
         run = function()

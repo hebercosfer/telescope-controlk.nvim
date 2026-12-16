@@ -76,12 +76,12 @@ end
 ---@param line string
 ---@param win integer|nil
 function M.run(line, win)
-  if not (win and vim.api.nvim_win_is_valid(win)) then
-    win = vim.api.nvim_get_current_win()
+  -- Not nvim_win_call: it switches back afterwards, so a window or tab the command opened
+  -- (:checkhealth, :tabnew, :help) was left behind, out of sight.
+  if win and vim.api.nvim_win_is_valid(win) then
+    vim.api.nvim_set_current_win(win)
   end
-  local ok, result = pcall(vim.api.nvim_win_call, win, function()
-    return vim.api.nvim_exec2(line, { output = true })
-  end)
+  local ok, result = pcall(vim.api.nvim_exec2, line, { output = true })
   if not ok then
     vim.notify(M.error_message(result), vim.log.levels.ERROR)
     return

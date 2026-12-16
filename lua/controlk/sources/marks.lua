@@ -1,6 +1,7 @@
 local function mark_item(mark, path, lnum, col)
   return {
     text = mark:sub(2),
+    complete = mark:sub(2),
     detail = ("%s:%d"):format(vim.fn.fnamemodify(path, ":~:."), lnum),
     path = path,
     lnum = lnum,

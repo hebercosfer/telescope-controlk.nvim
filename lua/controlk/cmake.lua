@@ -97,6 +97,9 @@ function M.read_model(build_dir)
   return M.parse_codemodel(model, reply)
 end
 
+-- The build folder of `root` from its own entry, cmake.build_dir or the search; defined below.
+local build_dir_for
+
 --- Nearest directory at or above `dir` that holds a CMakeLists.txt. Prefers the
 --- nearest one that has a build folder: saved for it, or configured (see build_dir_for).
 ---@param dir string
@@ -112,8 +115,9 @@ function M.find_root(dir, cfg)
     table.insert(roots, vim.fs.dirname(file))
   end
   for _, root in ipairs(roots) do
-    local build_dir, from = M.build_dir_for(root, cfg)
-    if build_dir and (from == "store" or M.has_cache(build_dir)) then
+    -- Only the entry of this root counts here: the start folder's choice is for one project.
+    local ok, build_dir, from = pcall(build_dir_for, root, cfg)
+    if ok and build_dir and (from == "store" or M.has_cache(build_dir)) then
       return root
     end
   end
@@ -225,7 +229,7 @@ function M.resolve_build_dir(root, configured)
   return M.build_dirs(root)[1]
 end
 
-local function build_dir_for(root, cfg)
+function build_dir_for(root, cfg)
   local saved, err = require("controlk.cmake_store").get(root)
   if err then
     return nil, nil, err
@@ -243,6 +247,69 @@ local function build_dir_for(root, cfg)
   end
 end
 
+local function normalized(path)
+  return vim.fs.normalize(vim.uv.fs_realpath(path) or path, { expand_env = false })
+end
+
+--- The folder Neovim works in: the global working directory, which `:cd` moves (`:lcd` and
+--- `:tcd` do not).
+---@return string
+function M.start_folder()
+  return normalized(vim.fn.getcwd(-1, -1))
+end
+
+-- A project's folder: a git checkout, or a CMakeLists.txt in it or above. Never the home folder,
+-- which would bind every project opened from it to one choice.
+local function is_project(folder)
+  if M.same_dir(folder, require("controlk.cmake_store").home()) then
+    return false
+  end
+  return vim.uv.fs_stat(folder .. "/.git") ~= nil
+    or #vim.fs.find("CMakeLists.txt", { upward = true, path = folder, type = "file" }) > 0
+end
+
+local function holds(folder, path)
+  return M.same_dir(folder, path) or vim.startswith(normalized(path), normalized(folder) .. "/")
+end
+
+--- Where a build folder chosen for `root` is saved: under the folder Neovim works in when that
+--- is a project's and holds `root` (or is inside it), so every buffer of the session uses it;
+--- else under `root`.
+---@param root string the CMake root
+---@return string
+function M.store_key(root)
+  local start = M.start_folder()
+  if is_project(start) and (holds(start, root) or holds(root, start)) then
+    return start
+  end
+  return root
+end
+
+-- The build folder saved for the folder Neovim works in.
+local function start_choice()
+  local start = M.start_folder()
+  if not is_project(start) then
+    return nil
+  end
+  return require("controlk.cmake_store").get(start)
+end
+
+--- The CMake project of a locator opened in a buffer in `dir`: the one the folder Neovim works
+--- in names (its chosen build folder's cache, else a CMakeLists.txt from there), so moving
+--- through files keeps it; else the one found from `dir`.
+---@param dir string the buffer's folder
+---@param cfg table the configuration
+---@return string|nil root
+function M.root_for(dir, cfg)
+  local saved = start_choice()
+  local home = saved and M.cache_home(saved)
+  if home and vim.uv.fs_stat(home .. "/CMakeLists.txt") then
+    return normalized(home)
+  end
+  local start = M.start_folder()
+  return (is_project(start) and M.find_root(start, cfg)) or M.find_root(dir, cfg)
+end
+
 --- The build folder of a CMake project, and where it comes from: the folder saved for the
 --- project ("store"), `cmake.build_dir` ("config"), or the first configured folder under the
 --- project ("found"). Never raises: a problem (an unreadable store) is the third value.
@@ -252,6 +319,14 @@ end
 ---@return "store"|"config"|"found"|nil from
 ---@return string|nil err
 function M.build_dir_for(root, cfg)
+  -- The choice for the folder Neovim works in, when it is for this project.
+  local saved = start_choice()
+  if saved then
+    local home = M.cache_home(saved)
+    if (home and M.same_dir(home, root)) or (not home and M.store_key(root) ~= root) then
+      return saved, "store"
+    end
+  end
   local ok, dir, from, err = pcall(build_dir_for, root, cfg)
   if not ok then
     return nil, nil, tostring(dir)

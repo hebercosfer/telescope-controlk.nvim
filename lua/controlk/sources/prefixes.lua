@@ -24,8 +24,6 @@ function M.rows(prefix_map, source_map, keep)
         text = title,
         ordinal = prefix .. " " .. title,
         prompt = prefix .. " ",
-        -- Tab in the ? list writes the prefix after "?", which stays.
-        complete = prefix,
       })
     end
   end

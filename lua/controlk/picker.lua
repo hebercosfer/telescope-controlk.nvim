@@ -46,6 +46,42 @@ local function make_entry(item)
   }
 end
 
+-- A row's preview lines follow its text when there is no preview window, so they are not lost.
+local function entry_maker(view)
+  return function(item)
+    local entry = make_entry(item)
+    local picker = view.picker
+    if item.preview and picker then
+      local win = picker.preview_win
+      if not (win and vim.api.nvim_win_is_valid(win)) then
+        entry.display = entry.display .. "  " .. table.concat(item.preview, " ")
+      end
+    end
+    return entry
+  end
+end
+
+-- A row with `preview` lines (an `=` result) shows them in the preview window. Telescope gives
+-- every row with no file one shared buffer (their path is ""), so it is written for each: the
+-- lines, or nothing, never an earlier row's.
+local function lines_in_preview(previewer)
+  local base = previewer.preview_fn
+  previewer.preview_fn = function(self, entry, status)
+    base(self, entry, status)
+    local item = entry and entry.value
+    local bufnr = self.state and self.state.bufnr
+    if
+      type(item) == "table"
+      and entry.path == ""
+      and bufnr
+      and vim.api.nvim_buf_is_valid(bufnr)
+    then
+      vim.bo[bufnr].modifiable = true
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, item.preview or {})
+    end
+  end
+end
+
 -- Items marked passthrough were already filtered by their source (the LSP
 -- server, a shell, a URL...), so fuzzy matching must not drop them. They keep
 -- the order the source produced.
@@ -116,7 +152,8 @@ end
 ---@param view { picker: table|nil, moved: boolean, internal: boolean }
 local function default_finder(ctx, view)
   local state = stream.new()
-  local finder = setmetatable({ entry_maker = make_entry }, {
+  local make = entry_maker(view)
+  local finder = setmetatable({ entry_maker = make }, {
     __call = function(self, ...)
       return self:_find(...)
     end,
@@ -141,7 +178,7 @@ local function default_finder(ctx, view)
     stream.find(state, pinned, sources, query, ctx, {
       -- process_result answers true once the prompt has changed: this find is over.
       add = function(item, index)
-        local entry = make_entry(item)
+        local entry = make(item)
         entry.index = index
         return process_result(entry)
       end,
@@ -205,7 +242,7 @@ local function finder_for(id, ctx, live, view)
         items(query, done)
       end)
     end,
-    entry_maker = make_entry,
+    entry_maker = entry_maker(view),
   })
 end
 
@@ -472,7 +509,7 @@ function M.open(opts, cfg)
     origin_buf = origin_buf,
     origin_win = vim.api.nvim_get_current_win(),
     root = util.project_root(origin_buf),
-    cmake_root = cmake.find_root(util.buffer_dir(origin_buf), cfg),
+    cmake_root = cmake.root_for(util.buffer_dir(origin_buf), cfg),
     cache = {},
   }
   -- A default source may start its slow work now (the project's file list), so the first
@@ -507,20 +544,25 @@ function M.open(opts, cfg)
     return result
   end
 
-  -- The prefix typed in the prompt, or nil. Read from the buffer: action_state.get_current_line()
-  -- holds the prompt after on_input_filter_cb, without the prefix.
-  local function typed_prefix(prompt_bufnr)
+  -- What is typed: the source, the query and the prefix (nil without one). Read from the buffer:
+  -- action_state.get_current_line() holds the prompt after on_input_filter_cb, without the prefix.
+  local function typed(prompt_bufnr)
     local p = action_state.get_current_picker(prompt_bufnr)
     local line = vim.api.nvim_buf_get_lines(prompt_bufnr, 0, 1, false)[1] or ""
-    local _, _, prefix = parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
-    return prefix
+    return parse.parse(line:sub(#p.prompt_prefix + 1), cfg.prefix_map)
+  end
+
+  -- A row of the ? list or a prefix suggestion: its prompt switches source, with nothing after.
+  local function switches_source(prompt)
+    local id, query = parse.parse(prompt, cfg.prefix_map)
+    return id ~= nil and query == ""
   end
 
   -- Replace the text after the prefix with `text`, keeping the prefix as typed: "f lua/" becomes
   -- "f lua/controlk/". Enter on a folder and Tab both write the input this way.
   local function set_query(prompt_bufnr, text)
     local p = action_state.get_current_picker(prompt_bufnr)
-    local prefix = typed_prefix(prompt_bufnr)
+    local _, _, prefix = typed(prompt_bufnr)
     -- With no prefix typed, a name that reads as one ("c notes.txt") would switch the source:
     -- "./" keeps it a path from the project root.
     if not prefix and parse.parse(text, cfg.prefix_map) then
@@ -531,18 +573,20 @@ function M.open(opts, cfg)
 
   -- Tab completes the input with the selected row, as a shell completes a name. The locator has a
   -- single selection, so Tab does not toggle one, as Telescope's own Tab does. A row with a
-  -- `prompt` rewrites the whole input; one with `complete` (or `query`, a folder) rewrites the text
-  -- after the prefix; a hint, or a row with neither, leaves the input alone.
+  -- `prompt` rewrites the whole input (a prefix row switches to its prefix, as Enter does, unless
+  -- nothing is typed: the first row is then no choice); one with `complete` (or `query`, a folder)
+  -- rewrites the text after the prefix; a hint, or a row with neither, leaves the input alone.
   local function complete(prompt_bufnr)
     local entry = action_state.get_selected_entry()
     local item = entry and entry.value
     if not item or item.hint then
       return
     end
-    -- A row of the ? list has both: the prompt Enter switches to, and the prefix Tab writes after
-    -- "?", which stays.
-    if item.prompt and not (item.complete and typed_prefix(prompt_bufnr)) then
-      action_state.get_current_picker(prompt_bufnr):set_prompt(item.prompt)
+    if item.prompt then
+      local _, query = typed(prompt_bufnr)
+      if not (query == "" and switches_source(item.prompt)) then
+        action_state.get_current_picker(prompt_bufnr):set_prompt(item.prompt)
+      end
     elseif item.complete or item.query then
       set_query(prompt_bufnr, item.complete or item.query)
     end
@@ -551,6 +595,7 @@ function M.open(opts, cfg)
   -- The picker on screen, set on open and on :Telescope resume.
   local shown
   local previewer = conf.grep_previewer(opts)
+  lines_in_preview(previewer)
   name_in_title(previewer, function()
     return shown
   end)

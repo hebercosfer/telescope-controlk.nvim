@@ -177,19 +177,22 @@ File system (`f`)                                *controlk-source-filesystem*
     `src/` in the prompt. It does not create files.
 
     Tab completes the prompt with the selected row, as a shell completes a
-    name: a folder becomes `src/` and its content is listed, a file (in `f`
-    or `p`) becomes `src/widget.h` and nothing opens. Tab does the same for a
-    target or test name in `cm`, `cmo` and `ct`, for a command name in `:` (it
-    puts the name and a space, so its arguments follow), for the completions
-    of `:` and `lua`, and for the prefix rows of `?` (`?` stays, the prefix
-    follows it). On the first
-    row of `:` and `lua`, the one that runs what you typed, Tab completes the
-    best match, as <Tab> on the command line does: `: wri` becomes `: write `.
-    On any other row, and on a hint, Tab does nothing, and so does <S-Tab>:
-    the locator has a single selection, so Tab does not toggle one as
-    Telescope's own does. These two keys take over your own Telescope mappings
-    for them inside the locator. A name with `$` or `{}` in it is taken as it
-    is typed; only a leading `~`, `~user` or `$NAME` (when set) is expanded.
+    name, in every source whose row names something, keeping the prefix: a
+    folder becomes `src/` and its content is listed; a file, buffer, line,
+    mark, help tag, symbol, target or test name, colorscheme or place in a
+    file is written after the prefix, and nothing opens. A command name in
+    `:` gets a space after it, so its arguments follow, and the completions of
+    `:` and `lua` fill the line. On the first row of `:` and `lua`, the one
+    that runs what you typed, Tab completes the best match, as <Tab> on the
+    command line does: `: wri` becomes `: write `. A prefix row (in `?`, or
+    suggested as you type) switches to that prefix, as Enter does, once
+    something is typed. On a row with nothing to write (an `=` result, a `!`
+    command, a search engine, an action such as "Run all tests") and on a
+    hint, Tab does nothing, and so does <S-Tab>: the locator has a single
+    selection, so Tab does not toggle one as Telescope's own does. These two
+    keys take over your own Telescope mappings for them inside the locator. A
+    name with `$` or `{}` in it is taken as it is typed; only a leading `~`,
+    `~user` or `$NAME` (when set) is expanded.
     In the default view, a name that reads as a prefix and a space (`c
     notes.txt`) is written as `./c notes.txt`, so it stays a file.
 
@@ -208,8 +211,10 @@ Marks (`'`)                                           *controlk-source-marks*
     Global marks and the marks of the current buffer. Enter jumps to the mark.
 
 Lua expression (`=`)                                   *controlk-source-eval*
-    `= 2*21` evaluates the expression as Lua and shows the result, or the
-    error. Enter copies the result to the unnamed register.
+    `= 2*21` evaluates the expression as Lua: the row shows the expression,
+    and the preview window its result, or the error, over as many lines as it
+    takes. Without a preview window the result follows the expression. Enter
+    copies the result to the unnamed register.
 
 Run Lua (`lua`)                                         *controlk-source-lua*
     `lua vim.o.number = true` runs the chunk, as |:lua| does, in the window
@@ -368,6 +373,8 @@ An item is a plain table. Every field is optional except `text`:
   `query`        Enter and Tab put this text after the prefix instead of
                  acting (a folder in `f`: `src/`)
   `complete`     Tab puts this text after the prefix; Enter still acts
+  `preview`      a list of lines the preview window shows for a row with no
+                 `path` (without a preview window they follow its text)
   `pinned`       true ranks the row before every unpinned row
   `value`        the value a source with `set` applies; default: `text`
   `source`       set by controlk to the id of the row's source; a source's
@@ -607,10 +614,21 @@ completion({kind}, {opts})
 5. CMAKE                                                          *controlk-cmake*
 
 The CMake sources use CMake's File API, so they work with Makefiles, Ninja and
-other generators. The project is the nearest folder above the buffer whose
-`CMakeLists.txt` has a build folder, or, before any has one, the top folder
-with a `CMakeLists.txt` inside the git project (a subfolder's `CMakeLists.txt`
-is part of it). `cm`, `cmo` and `ct` share one build folder per project, the
+other generators. `cm`, `cmo` and `ct` keep one project while you move
+through files: the project of the folder Neovim works in (its working
+directory, which `:cd` moves). That is, in order:
+
+- the source folder of the build folder you chose there (its
+  `CMakeCache.txt` names it), even below that folder, as in a superbuild;
+- else the folder found from there by the rule below;
+- else, when there is no CMake there, the one found from the file you are in.
+
+From a folder, the project is the nearest one above it whose `CMakeLists.txt`
+has a build folder, or, before any has one, the top folder with a
+`CMakeLists.txt` inside the git project (a subfolder's `CMakeLists.txt` is
+part of it). A build folder you choose is saved under Neovim's folder when
+that is a project's (a git checkout or a folder with a `CMakeLists.txt`, not
+the home folder), else under the CMake project. The build folder is the
 first of:
 
 1. the folder saved for the project, in `~/.controlk/cmake_build.json`;

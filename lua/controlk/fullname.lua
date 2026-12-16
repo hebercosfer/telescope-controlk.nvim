@@ -24,6 +24,10 @@ function M.text(item)
   local text = tostring(item.text or "")
   local detail = item.detail ~= nil and tostring(item.detail) or ""
   local name = detail ~= "" and (text .. "  " .. detail) or text
+  -- An = result shows in the preview: without one, the float holds it too.
+  if item.preview then
+    name = name .. "  " .. table.concat(item.preview, " ")
+  end
   local path = type(item.path) == "string" and item.path or ""
   if path ~= "" then
     local rel = vim.fn.fnamemodify(path, ":~:.")

@@ -143,7 +143,7 @@ local function check_project()
   health.start("controlk: this project (" .. vim.fn.fnamemodify(root, ":~") .. ")")
 
   local cfg = require("controlk").config()
-  local cmake_root = require("controlk.cmake").find_root(util.buffer_dir(buf), cfg)
+  local cmake_root = require("controlk.cmake").root_for(util.buffer_dir(buf), cfg)
   if cmake_root then
     M.check_build_folder(cmake_root, cfg)
   end

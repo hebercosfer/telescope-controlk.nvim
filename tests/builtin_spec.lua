@@ -394,6 +394,8 @@ describe("builtin LSP sources when the request fails", function()
     local items = rows(src, ctx)
     assert.are.equal(1, #items)
     assert.is_nil(items[1].hint)
+    -- Tab writes the place, which narrows the list to it.
+    assert.are.equal(items[1].detail, items[1].complete)
     -- The server's URI comes back with the platform's separators ("\\" on Windows).
     assert.are.equal(path, vim.fs.normalize(items[1].path))
   end)
@@ -580,5 +582,35 @@ describe("builtin help", function()
     assert.is_true(
       vim.tbl_contains(vim.fn.getcompletion("controlk-builtin", "help"), "controlk-builtin")
     )
+  end)
+end)
+
+describe("builtin rows and Tab", function()
+  local function first(source, query)
+    for _, item in ipairs(rows(source, new_ctx(vim.fn.getcwd()), query)) do
+      if not item.hint then
+        return item
+      end
+    end
+  end
+
+  it("writes the file, the colorscheme, the filetype, the highlight or the completion", function()
+    for _, source in ipairs({
+      builtin.find_files({}),
+      builtin.colorscheme({}),
+      builtin.filetypes({}),
+      builtin.highlights({}),
+      builtin.completion("event", { run = function() end }),
+    }) do
+      local item = first(source)
+      assert.are.equal(item.text, item.complete)
+    end
+  end)
+
+  it("writes a mapping's keys", function()
+    vim.keymap.set("n", "<leader>zz", "<cmd>echo 1<cr>", { desc = "tab test" })
+    local item = first(builtin.keymaps({}))
+    assert.are.equal(item.value, item.complete)
+    vim.keymap.del("n", "<leader>zz")
   end)
 end)

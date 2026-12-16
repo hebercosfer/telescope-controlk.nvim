@@ -18,12 +18,15 @@ a feature or a breaking change is a minor version, a fix is a patch.
   window next to it, when at least 20 columns are free to the right of the list, so a row cut off
   at the list's edge can be read.
 
-- Tab completes the prompt with the selected row, as a shell completes a name: a folder or a file in
-  `f` and in the default view, a file in `p`, a target or test name in `cm`, `cmo` and `ct`, a
-  command name in `:`, the completions of `:` and `lua`, and the `?` prefix rows. On the row that
-  runs what you typed, in `:` and `lua`, Tab completes the best match, as the command line does
-  (`: wri` becomes `: write `). Other rows do nothing on Tab and on Shift-Tab: the locator has a
-  single selection, so Tab no longer toggles one, as Telescope's own does.
+- Tab completes the prompt with the selected row, as a shell completes a name, keeping the prefix:
+  a folder or a file, a buffer, line, mark, help tag, symbol, CMake target or test name,
+  colorscheme or place in a file, a command name in `:`, and the completions of `:` and `lua`. On
+  the row that runs what you typed, in `:` and `lua`, Tab completes the best match, as the command
+  line does (`: wri` becomes `: write `). A prefix row switches to its prefix, as Enter does, once
+  something is typed. Rows with nothing to write do nothing on Tab and on Shift-Tab: the locator
+  has a single selection, so Tab no longer toggles one, as Telescope's own does.
+- An `=` result shows in the preview window, over as many lines as it takes, and the row shows the
+  expression. A source's row can give the preview its lines, in a `preview` field.
 - A CMake build folder per project, for `cm`, `cmo` and `ct`, kept in
   `~/.controlk/cmake_build.json`, outside the project, so a project that builds out of tree works.
   The first time no folder is found, a "Choose the build folder…" row asks with `vim.ui.select`:
@@ -32,7 +35,9 @@ a feature or a breaking change is a minor version, a fix is a patch.
   one typed. A folder found by itself can be changed with "Choose another build folder…", in
   `cm`'s list and wherever there is no model yet; the rows name it from the project (`build/`).
   `:checkhealth controlk` names the build folder and where it comes from, and its
-  `compile_commands.json` advice follows that folder.
+  `compile_commands.json` advice follows that folder. The project stays the one of the folder
+  Neovim works in, whatever file you move to, a superbuild's sub-projects included: a build folder
+  chosen there names the project from its `CMakeCache.txt`, even below that folder.
 
 ### Changed
 
@@ -69,6 +74,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Fixed
 
+- A command run from `:` leaves the cursor where the command puts it, as on the command line: the
+  report of `: checkhealth`, or the window of `: help`, was left behind, out of sight.
 - A long input (a deep path Tab completed) no longer looks empty after you delete part of it: its
   end stays in view, with all that fits before it.
 - The workspace symbol sources (`s`, `c`, `m`) and `r <name>` answer when a language server has shut
