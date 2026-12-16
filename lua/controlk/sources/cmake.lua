@@ -131,7 +131,9 @@ end
 -- cache, which another tool (an IDE) may have made.
 local function reload_item(state, ctx, id, query)
   return {
-    text = ("Reload CMake model (re-runs cmake in %s)"):format(short(state.build_dir)),
+    text = ("Reload CMake model (re-runs cmake in %s)"):format(
+      cmake.shown(state.build_dir, state.root)
+    ),
     tag = "cmake",
     passthrough = true,
     run = function()
@@ -147,6 +149,20 @@ local function reload_item(state, ctx, id, query)
           )
         end
         reopen(ctx, id, query)
+      end)
+    end,
+  }
+end
+
+-- Opens the message box again: a folder found by itself may not be the one wanted.
+local function change_item(state, ctx, id)
+  return {
+    text = "Choose another build folder…",
+    detail = cmake.shown(state.build_dir, state.root),
+    tag = "cmake",
+    run = function()
+      vim.schedule(function()
+        choose(ctx, id, state.root)
       end)
     end,
   }
@@ -174,6 +190,9 @@ local function error_items(state, tag, ctx, id, query)
     -- Selected, as "Choose" is: the message row above it would open the help on Enter.
     item.pinned = true
     table.insert(items, item)
+    local change = change_item(state, ctx, id)
+    change.passthrough = true
+    table.insert(items, change)
   end
   return items
 end
@@ -267,6 +286,7 @@ return {
           })
         end
         table.insert(items, configure_item(state))
+        table.insert(items, change_item(state, ctx, "cmake_targets"))
         done(items)
       end)
     end,

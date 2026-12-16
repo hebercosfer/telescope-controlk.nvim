@@ -29,7 +29,9 @@ a feature or a breaking change is a minor version, a fix is a patch.
   The first time no folder is found, a "Choose the build folder…" row asks with `vim.ui.select`:
   the folders next to the project and under it that CMake configured for it, a path, or a new
   folder. `cm -B <dir> [target]` (also in `cmo` and `ct`) lists folders as you type and saves the
-  one typed. `:checkhealth controlk` names the build folder and where it comes from, and its
+  one typed. A folder found by itself can be changed with "Choose another build folder…", in
+  `cm`'s list and wherever there is no model yet; the rows name it from the project (`build/`).
+  `:checkhealth controlk` names the build folder and where it comes from, and its
   `compile_commands.json` advice follows that folder.
 
 ### Changed
@@ -67,6 +69,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
 
 ### Fixed
 
+- A long input (a deep path Tab completed) no longer looks empty after you delete part of it: its
+  end stays in view, with all that fits before it.
 - The workspace symbol sources (`s`, `c`, `m`) and `r <name>` answer when a language server has shut
   down and takes no request; they waited for it, with an empty list. A cached list whose building
   raised (`?`'s help tags, `:`'s commands, `p`'s files, the CMake model) is built again on the next

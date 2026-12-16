@@ -658,6 +658,10 @@ The locator never runs cmake by itself:
   background, and lists again. It rewrites that folder's cache, so it waits
   for you to ask.
 
+A folder found by itself may not be the one you want: "Choose another build
+folder…", in `cm`'s list and next to the two rows above, asks again. The
+rows name a folder from the project (`build/`, `../build-debug/`).
+
 ==============================================================================
 6. STYLES                                                        *controlk-styles*
 
