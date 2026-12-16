@@ -181,7 +181,31 @@ describe("lsp symbol columns", function()
     assert.are.equal(1, #items)
     assert.are.equal(2, items[1].lnum)
     assert.are.equal(17, items[1].col)
+    -- Tab writes the name, which the server is asked for again.
+    assert.are.equal("Widget", items[1].complete)
     vim.fn.delete(path)
+  end)
+
+  -- The row reads "[Method] paint", with " in ui" or " (deprecated)" on some servers: Tab writes
+  -- the name alone, which narrows the list to it.
+  it("Tab writes a document symbol's name alone", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "void paint();" })
+    local range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 5 } }
+    local symbol = {
+      name = "paint",
+      kind = vim.lsp.protocol.SymbolKind.Method,
+      range = range,
+      selectionRange = range,
+    }
+    local items = lsp.to_items(
+      { { client = { offset_encoding = "utf-8" }, symbols = { symbol } } },
+      nil,
+      "sym",
+      buf,
+      false
+    )
+    assert.are.equal("paint", items[1].complete)
   end)
 end)
 

@@ -230,14 +230,17 @@ function M.at_cursor(ctx, method, extra, tag, done)
           local key = ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
           if not seen[key] then
             seen[key] = true
+            local place = ("%s:%d:%d"):format(
+              vim.fn.fnamemodify(item.filename, ":~:."),
+              item.lnum,
+              item.col
+            )
             table.insert(items, {
               text = vim.trim(item.text or ""),
               -- With the column: two locations on one line would look the same.
-              detail = ("%s:%d:%d"):format(
-                vim.fn.fnamemodify(item.filename, ":~:."),
-                item.lnum,
-                item.col
-              ),
+              detail = place,
+              -- What Tab writes: the place, which narrows the list to it.
+              complete = place,
               path = item.filename,
               lnum = item.lnum,
               col = item.col,
@@ -302,6 +305,12 @@ local function fix_column(item, symbol, encoding, cache)
   item.col = M.byte_col(line, range.start.character, encoding) + 1
 end
 
+-- The name in a symbol row's text, "[Kind] name", which Neovim 0.11+ may follow with
+-- " in container" or " (deprecated)".
+local function symbol_name(text)
+  return (text:gsub("^%[.-%] ", ""):gsub(" %(deprecated%)$", ""):gsub(" in .*$", ""))
+end
+
 function M.to_items(results, kinds, tag, bufnr, passthrough)
   local items = {}
   for _, result in ipairs(results) do
@@ -320,6 +329,7 @@ function M.to_items(results, kinds, tag, bufnr, passthrough)
         local item = vim.lsp.util.symbols_to_items({ symbol }, bufnr, encoding)[1]
         if item then
           fix_column(item, symbol, encoding, cache)
+          item.name = symbol.name
           table.insert(locations, item)
         end
       end
@@ -330,6 +340,8 @@ function M.to_items(results, kinds, tag, bufnr, passthrough)
     for _, location in ipairs(locations) do
       table.insert(items, {
         text = location.text,
+        -- What Tab writes: the name alone, which the server is asked for again.
+        complete = location.name or symbol_name(location.text),
         path = location.filename,
         lnum = location.lnum,
         col = location.col,

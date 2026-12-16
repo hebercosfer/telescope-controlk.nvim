@@ -13,6 +13,7 @@ return {
       local has_name = info.name ~= ""
       table.insert(items, {
         text = has_name and vim.fn.fnamemodify(info.name, ":~:.") or "[No Name]",
+        complete = has_name and vim.fn.fnamemodify(info.name, ":~:.") or nil,
         detail = info.changed == 1 and "[+]" or nil,
         bufnr = info.bufnr,
         path = has_name and info.name or nil,

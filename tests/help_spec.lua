@@ -146,3 +146,17 @@ describe("? with text, and controlk's prefixes", function()
     assert.are.equal(1, count)
   end)
 end)
+
+describe("? rows and Tab", function()
+  it("writes the help tag", function()
+    local items = list("nvim_buf_get")
+    local seen = 0
+    for _, item in ipairs(items) do
+      if not item.hint and not item.prompt then
+        assert.are.equal(item.text, item.complete)
+        seen = seen + 1
+      end
+    end
+    assert.is_true(seen > 0)
+  end)
+end)

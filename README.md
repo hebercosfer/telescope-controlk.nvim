@@ -74,7 +74,7 @@ Qt Creator uses Ctrl+K, but in Neovim Ctrl+H/J/K/L move between splits, so the l
 | `?` | alone, the prefixes in this table; with text, the prefixes it names, their help, then Neovim help tags | puts the prefix in the prompt, or opens the help | |
 | `:` | Ex commands; the first row runs what you typed (`: w`, `: 42`), and after a space the list completes the arguments as `<Tab>` does | runs it (output and errors as notifications), or fills the prompt | |
 | `'` | marks | jump | |
-| `=` | Lua expression | copies the result | |
+| `=` | Lua expression; the preview shows the result | copies the result | |
 | `lua` | runs Lua, as `:lua`; the list completes it as `<Tab>` does | runs it (output and errors as notifications), or fills the prompt | |
 | `!` | shell command | runs in a terminal | |
 | `w` | web search engines | opens the URL | |
@@ -189,8 +189,10 @@ a C++ IDE, the help also covers clangd: it needs `compile_commands.json`, which 
 "Configure project" item exports. `:h controlk-lsp` explains both.
 
 CMake sources use CMake's File API, so they work with Makefiles, Ninja and other generators. `cm`,
-`cmo` and `ct` share one build folder per project: the one saved for it, else `cmake.build_dir`,
-else the first folder under the project with a `CMakeCache.txt`. The first time none is found, a
+`cmo` and `ct` keep the project of the folder Neovim works in while you move through files (a file
+of another project does not switch it; `:cd` does), and share one build folder for it: the one you
+saved there, else `cmake.build_dir`, else the first folder under the project with a
+`CMakeCache.txt`. The first time none is found, a
 "Choose the build folder…" row asks with `vim.ui.select`, offering the folders configured for the
 project next to it and under it, a path, or a new folder. `cm -B ../build-app` saves one from the
 input. The choice is kept per project in `~/.controlk/cmake_build.json`, outside the project, so

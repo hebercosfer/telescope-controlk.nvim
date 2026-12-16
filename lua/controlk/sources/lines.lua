@@ -16,6 +16,7 @@ return {
     done({
       {
         text = text,
+        complete = column ~= "" and ("%d:%d"):format(lnum, col) or tostring(lnum),
         bufnr = ctx.origin_buf,
         path = name ~= "" and name or nil,
         lnum = lnum,

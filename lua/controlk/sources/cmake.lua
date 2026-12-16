@@ -42,7 +42,13 @@ local function save(ctx, id, root, value, text)
   if #value > 1 then
     value = value:gsub("[/\\]+$", "")
   end
-  local ok, err = store.set(root, value)
+  -- Under the folder Neovim works in, a value relative to the root is kept absolute.
+  local key = cmake.store_key(root)
+  local stored = value
+  if not cmake.same_dir(key, root) then
+    stored = store.resolve(store.key(root), value)
+  end
+  local ok, err = store.set(key, stored)
   if not ok then
     return vim.notify("controlk: " .. err, vim.log.levels.ERROR)
   end
