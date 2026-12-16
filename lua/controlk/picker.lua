@@ -428,6 +428,37 @@ end
 
 ---@param opts table telescope picker options
 ---@param cfg table resolved controlk configuration
+-- The prompt is one line, and a long input (Tab on a deep path) scrolls sideways. Vim scrolls
+-- it back only when the cursor leaves the left edge, so deleting such an input left it looking
+-- empty while text remained. Its end stays at the window's right edge instead, with all that fits
+-- before it. A cursor moved back into the middle is left to Vim.
+local function show_input_end(bufnr)
+  local win = vim.fn.bufwinid(bufnr)
+  if win == -1 then
+    return
+  end
+  vim.api.nvim_win_call(win, function()
+    if vim.fn.col(".") < vim.fn.col("$") - 1 then
+      return
+    end
+    local width = vim.fn.strdisplaywidth(vim.api.nvim_get_current_line())
+    vim.fn.winrestview({ leftcol = math.max(0, width + 1 - vim.api.nvim_win_get_width(0)) })
+  end)
+end
+
+local function keep_input_in_view(bufnr, win)
+  -- Whatever 'wrap' is set to: wrapped, the one line would show only the last screen row.
+  vim.wo[win].wrap = false
+  -- on_lines sees every change, typed or set; the cursor moves after it, hence the schedule.
+  vim.api.nvim_buf_attach(bufnr, false, {
+    on_lines = function()
+      vim.schedule(function()
+        show_input_end(bufnr)
+      end)
+    end,
+  })
+end
+
 function M.open(opts, cfg)
   -- The text the input starts with (a source reopens the locator on its prefix).
   if opts.prompt then
@@ -538,6 +569,7 @@ function M.open(opts, cfg)
       hook_previews(instance, live, view)
       hook_name_float(instance)
       shown = instance
+      keep_input_in_view(bufnr, instance.prompt_win)
       -- On open and on :Telescope resume: read the active source's value afresh. After an Enter
       -- that set one, that is the value to mark and to go back to.
       local stale = live:activate(source_of(current), ctx)

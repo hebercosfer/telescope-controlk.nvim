@@ -410,20 +410,28 @@ describe("cm before the model is loaded", function()
     return items
   end
 
-  -- A pinned row is the one selected: Enter must act, not open the help of the message row.
-  local function assert_action(items, text)
-    assert.are.equal(2, #items)
+  -- A pinned row is the one selected: Enter must act, not open the help of the message row. The
+  -- folder is named from the project, so the list's narrow window shows it, and a folder found
+  -- by itself can be changed.
+  local function assert_action(items, message, action)
+    assert.are.equal(3, #items)
     assert.is_true(items[1].hint)
-    assert.are.equal(1, items[2].text:find(text, 1, true), items[2].text)
+    assert.are.equal(message, items[1].text)
+    assert.are.equal(1, items[2].text:find(action, 1, true), items[2].text)
     assert.is_true(items[2].pinned)
+    assert.are.equal("Choose another build folder…", items[3].text)
+    assert.is_not_nil(items[3].run)
+    assert.is_not_true(items[3].pinned)
   end
 
   it("selects Reload CMake model for a folder with a cache and no model", function()
     vim.fn.writefile({ "# cache" }, root .. "/build/CMakeCache.txt")
-    assert_action(rows(), "Reload CMake model")
+    local items = rows()
+    assert_action(items, "build/ has no CMake model yet", "Reload CMake model")
+    assert.are.equal("Reload CMake model (re-runs cmake in build/)", items[2].text)
   end)
 
   it("selects Configure project for a folder with no cache", function()
-    assert_action(rows(), "Configure project")
+    assert_action(rows(), "build/ is not configured", "Configure project")
   end)
 end)

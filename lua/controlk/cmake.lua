@@ -333,6 +333,23 @@ end
 --- Load the CMake model for the session. Never runs cmake: a folder with a cache and no model
 --- gets `reload` (a row re-runs cmake when asked), one with no cache `configure`, and a project
 --- with no build folder `choose`.
+--- A folder as the CMake rows name it: from the project when inside it ("build/") or beside it
+--- ("../build-debug/"), else with "~", so the list's narrow window shows what matters.
+---@param dir string
+---@param root string the CMake root
+---@return string
+function M.shown(dir, root)
+  local d = vim.fs.normalize(dir, { expand_env = false })
+  local r = vim.fs.normalize(root, { expand_env = false })
+  local parent = vim.fs.dirname(r)
+  if vim.startswith(d, r .. "/") then
+    return d:sub(#r + 2) .. "/"
+  elseif vim.startswith(d, parent .. "/") then
+    return "../" .. d:sub(#parent + 2) .. "/"
+  end
+  return vim.fn.fnamemodify(d, ":~") .. "/"
+end
+
 --- Calls done(state) where state is { model, build_dir, root } or { error, ... }.
 ---@param ctx table
 ---@param done fun(state: table)
@@ -362,7 +379,7 @@ function M.load_model(ctx, done)
     if ok and model then
       return finish({ model = model, build_dir = build_dir, root = root })
     end
-    local where = vim.fn.fnamemodify(build_dir, ":~")
+    local where = M.shown(build_dir, root)
     if M.has_cache(build_dir) then
       return finish({
         error = where .. " has no CMake model yet",

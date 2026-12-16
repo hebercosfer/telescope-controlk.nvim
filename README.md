@@ -196,7 +196,8 @@ project next to it and under it, a path, or a new folder. `cm -B ../build-app` s
 input. The choice is kept per project in `~/.controlk/cmake_build.json`, outside the project, so
 out-of-tree builds work. The locator never runs cmake by itself: a folder with no cache gets
 "Configure project", and one configured elsewhere with no CMake model yet gets "Reload CMake
-model". `:h controlk-cmake` has the details.
+model". "Choose another build folder…" changes a folder found by itself. `:h controlk-cmake` has
+the details.
 
 ## Styles
 

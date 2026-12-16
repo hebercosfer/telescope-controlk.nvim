@@ -991,6 +991,24 @@ local function lsp_and_cmake()
     input_line() == picker.prompt_prefix .. "p src/widget.cpp",
     vim.inspect(input_line())
   )
+  -- A long input (Tab on a deep path) scrolls sideways. Vim scrolls it back only when the cursor
+  -- leaves the left edge, so deleting it left the input looking empty while text remained.
+  type_text(picker, prompt, "b " .. string.rep("abcdefghij", 10), true)
+  local function scrolled_after(backspaces)
+    vim.api.nvim_set_current_win(picker.prompt_win)
+    pcall(vim.api.nvim_feedkeys, vim.keycode("A" .. string.rep("<BS>", backspaces)), "x", false)
+    settle(picker, true)
+    -- wincol() makes a headless Neovim compute the window's scroll, as drawing it would.
+    vim.api.nvim_win_call(picker.prompt_win, vim.fn.wincol)
+    local view = vim.api.nvim_win_call(picker.prompt_win, vim.fn.winsaveview)
+    local width = vim.api.nvim_win_get_width(picker.prompt_win)
+    local text = vim.fn.strdisplaywidth(input_line())
+    return view.leftcol, math.max(0, text + 1 - width), vim.inspect({ view.leftcol, width, text })
+  end
+  local got, want, detail = scrolled_after(20)
+  check("a long input shows its end, with all that fits before it", got == want, detail)
+  local back, _, left = scrolled_after(70)
+  check("deleting a long input brings the rest of it back into view", back == 0, left)
   type_text(picker, prompt, "c ")
   check("tab on a hint does nothing", does_nothing("<Tab>"))
   type_text(picker, prompt, "f zzzzqqq/", true)
@@ -1402,6 +1420,10 @@ local function lsp_and_cmake()
     has_display(rows, "app") and has_display(rows, "corelib") and has_display(rows, "docs")
   )
   check("cm offers reconfigure", has_display(rows, "Configure project"))
+  check(
+    "cm offers to choose another build folder",
+    has_display(rows, "Choose another build folder")
+  )
   local corelib
   for _, r in ipairs(rows) do
     if r.value.text == "corelib" then
