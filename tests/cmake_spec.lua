@@ -435,3 +435,106 @@ describe("cm before the model is loaded", function()
     assert_action(rows(), "build/ is not configured", "Configure project")
   end)
 end)
+
+describe("the project of the folder Neovim works in", function()
+  local store = require("controlk.cmake_store")
+  local base, cwd, saved_home, saved_profile
+
+  local function folder(path)
+    vim.fn.mkdir(base .. "/" .. path, "p")
+    return vim.fs.normalize(vim.uv.fs_realpath(base .. "/" .. path))
+  end
+  local function project(path)
+    local dir = folder(path)
+    vim.fn.writefile({ "project(x)" }, dir .. "/CMakeLists.txt")
+    return dir
+  end
+  local function configured(path, source)
+    local dir = folder(path)
+    vim.fn.writefile({ "CMAKE_HOME_DIRECTORY:INTERNAL=" .. source }, dir .. "/CMakeCache.txt")
+    return dir
+  end
+
+  before_each(function()
+    cwd, saved_home, saved_profile = vim.fn.getcwd(), vim.env.HOME, vim.env.USERPROFILE
+    base = vim.fn.tempname()
+    vim.fn.mkdir(base, "p")
+    base = vim.fs.normalize(vim.uv.fs_realpath(base))
+    vim.env.HOME = folder("home")
+    vim.env.USERPROFILE = vim.env.HOME
+  end)
+
+  after_each(function()
+    vim.cmd.cd(cwd)
+    vim.env.HOME, vim.env.USERPROFILE = saved_home, saved_profile
+    vim.fn.delete(base, "rf")
+  end)
+
+  it("is kept in a sub-project's files, a repository of its own", function()
+    folder("app/.git")
+    local app = project("app")
+    folder("app/ext/lib/.git")
+    local lib = project("app/ext/lib")
+    vim.cmd.cd(app)
+    assert.are.equal(app, cmake.root_for(lib, {}))
+    assert.are.equal(app, cmake.store_key(app))
+  end)
+
+  -- A superbuild: Neovim in the repository, the CMake project below it.
+  it("is the one of the chosen build folder's cache, from above the project", function()
+    folder("super/.git")
+    local top = folder("super")
+    local src = project("super/superbuild")
+    local lib = project("super/deps/lib")
+    local build = configured("super-build", src)
+    vim.cmd.cd(top)
+    store.set(top, build)
+    assert.are.equal(src, cmake.root_for(lib, {}))
+    local dir, from = cmake.build_dir_for(src, {})
+    assert.are.equal(build, dir)
+    assert.are.equal("store", from)
+    assert.are.equal(top, cmake.store_key(src))
+  end)
+
+  it("is the buffer's when the folder Neovim works in has none", function()
+    folder("notes/.git")
+    local other = project("other")
+    vim.cmd.cd(folder("notes"))
+    assert.are.equal(other, cmake.root_for(other, {}))
+    assert.are.equal(other, cmake.store_key(other))
+  end)
+
+  it("never takes the home folder for a project", function()
+    folder("home/.git")
+    local app = project("home/app")
+    vim.cmd.cd(vim.env.HOME)
+    assert.are.equal(app, cmake.store_key(app))
+    local build = configured("app-build", app)
+    store.set(vim.env.HOME, build)
+    assert.is_nil(cmake.build_dir_for(app, {}))
+  end)
+
+  it("saves -B's folder under the start folder, absolute when it is not the root", function()
+    folder("super/.git")
+    local top = folder("super")
+    local src = project("super/superbuild")
+    folder("super/build-x")
+    vim.cmd.cd(top)
+    local items
+    local ctx = {
+      root = src,
+      cmake_root = src,
+      cache = {},
+      config = { prefix_map = {}, files = { hidden = false, ignored = false } },
+    }
+    require("controlk.sources.cmake").cmake_targets.items("-B ../build-x ", ctx, function(result)
+      items = result
+    end)
+    local notify = vim.notify
+    vim.notify = function() end
+    items[1].run(items[1])
+    vim.notify = notify
+    local map = vim.json.decode(table.concat(vim.fn.readfile(store.file()), "\n"))
+    assert.are.same({ [top] = top .. "/build-x" }, map)
+  end)
+end)

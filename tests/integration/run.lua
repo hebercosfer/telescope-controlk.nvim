@@ -491,10 +491,45 @@ local function fullname_checks()
   fullname_title_checks("default")
   require("controlk").setup({ style = "cutie", sources = sources })
   fullname_title_checks("cutie")
+  -- An = result shows in the preview window, the row keeping the expression.
+  do
+    local picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
+    local function preview_text()
+      local win = picker.preview_win
+      vim.wait(200, function()
+        return false
+      end, 20)
+      return table.concat(
+        vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false),
+        "\n"
+      )
+    end
+    local rows = type_text(picker, prompt, "= { alpha = 6 * 7 }")
+    check(
+      "= lists the expression, its result in the preview",
+      #rows == 1
+        and rows[1].value.text == "{ alpha = 6 * 7 }"
+        and preview_text():find("alpha = 42", 1, true) ~= nil,
+      vim.inspect({ rows[1] and rows[1].display, preview_text() })
+    )
+    type_text(picker, prompt, "! echo other-row")
+    check(
+      "a row with no preview lines shows none of an earlier row's",
+      preview_text():find("alpha", 1, true) == nil,
+      preview_text()
+    )
+    close(prompt)
+  end
 
   -- Without a preview: a float on the selected row's line, right of the list.
   require("controlk").setup({ style = "cutie", cutie = { preview = false }, sources = sources })
   local picker, prompt = open_picker(FIX .. "/proj/src/widget.h")
+  local evaluated = type_text(picker, prompt, "= 6 * 7")
+  check(
+    "without a preview window, an = result follows its expression",
+    has_display(evaluated, "6 * 7  42"),
+    vim.inspect(evaluated[1] and evaluated[1].display)
+  )
   type_text(picker, prompt, "nm ")
   local float = name_float()
   local config = float and vim.api.nvim_win_get_config(float)
@@ -566,6 +601,9 @@ end
 local function build_folder_checks()
   say("== CMake build folder (T25)")
   local two = FIX .. "/cmake_two"
+  -- As a user would: Neovim started in the project it works on.
+  local start = vim.fn.getcwd()
+  vim.cmd.cd(two)
   local store_file = HOME .. "/.controlk/cmake_build.json"
   local function saved()
     if vim.fn.filereadable(store_file) == 0 then
@@ -765,6 +803,7 @@ local function build_folder_checks()
   end
 
   -- An out-of-tree folder for cmake_proj, saved from `ct`: the tests come from it.
+  vim.cmd.cd(FIX .. "/cmake_proj")
   picker, prompt = open_picker(FIX .. "/cmake_proj/src/main.cpp")
   rows = type_text(picker, prompt, "ct -B ../cmake_proj-out")
   enter(prompt, rows, "Use ../cmake_proj-out")
@@ -799,6 +838,17 @@ local function build_folder_checks()
 
   vim.ui.select, vim.ui.input, vim.notify = real_select, real_input, real_notify
 
+  -- Another project's file, Neovim still in cmake_proj: the build folder stays cmake_proj's.
+  picker, prompt = open_picker(two .. "/src/main.cpp")
+  rows = type_text(picker, prompt, "cm ")
+  configure_row = row_with(rows, "Configure project")
+  check(
+    "cm keeps the project of the folder Neovim works in",
+    configure_row ~= nil and configure_row.detail:find("cmake_proj-out", 1, true) ~= nil,
+    configure_row and configure_row.detail
+  )
+  close(prompt)
+
   -- :checkhealth names the folder and where it comes from.
   vim.cmd.edit(FIX .. "/cmake_proj/src/main.cpp")
   vim.cmd("checkhealth controlk")
@@ -814,6 +864,7 @@ local function build_folder_checks()
     report:match("[^\n]*CMake build folder[^\n]*")
   )
   vim.cmd.bwipeout()
+  vim.cmd.cd(start)
 end
 
 -- ------------------------------------------------------------------ LSP + CMake
@@ -967,12 +1018,16 @@ local function lsp_and_cmake()
     vim.inspect({ input_line(), wanted })
   )
   type_text(picker, prompt, "? ")
+  check("tab in ? with nothing typed takes no prefix", does_nothing("<Tab>"))
+  type_text(picker, prompt, "")
+  check("tab on an empty prompt takes no prefix", does_nothing("<Tab>"))
+  type_text(picker, prompt, "? c")
   tab_row(function(item)
     return item.tag == "c"
   end)
   check(
-    "tab on a row of ? keeps ? and writes the prefix after it",
-    input_line() == picker.prompt_prefix .. "? c",
+    "tab on a prefix row of ? switches to the prefix, as enter does",
+    input_line() == picker.prompt_prefix .. "c ",
     vim.inspect(input_line())
   )
   type_text(picker, prompt, "c")
@@ -982,6 +1037,22 @@ local function lsp_and_cmake()
   check(
     "tab on a prefix suggestion with no prefix typed writes the prefix",
     input_line() == picker.prompt_prefix .. "c ",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "c Wid")
+  tab_row(function(item)
+    return item.complete == "Widget"
+  end)
+  check(
+    "tab on a symbol row writes the name after the prefix",
+    input_line() == picker.prompt_prefix .. "c Widget",
+    vim.inspect(input_line())
+  )
+  type_text(picker, prompt, "b wid")
+  tab_row(is_text("src/widget.h"))
+  check(
+    "tab on a buffer row writes its name after the prefix",
+    input_line() == picker.prompt_prefix .. "b src/widget.h",
     vim.inspect(input_line())
   )
   type_text(picker, prompt, "p wid")
@@ -1020,8 +1091,8 @@ local function lsp_and_cmake()
   check(
     "tab on a row with nothing to complete does nothing",
     (function()
-      -- A symbol row has no `complete`, `query` or `prompt`.
-      type_text(picker, prompt, "b ")
+      -- A search engine row has no `complete`, `query` or `prompt`.
+      type_text(picker, prompt, "w qt")
       return does_nothing("<Tab>")
     end)()
   )
@@ -1169,7 +1240,11 @@ local function lsp_and_cmake()
   check("dot searches the current document", has_tag(rows, "doc") and has_display(rows, "width"))
 
   rows = type_text(picker, prompt, "= 2*21")
-  check("= evaluates Lua", has_display(rows, "42"))
+  check(
+    "= evaluates Lua; without a preview window the result follows the expression",
+    #rows == 1 and rows[1].value.text == "2*21" and has_display(rows, "2*21  42"),
+    vim.inspect(rows[1] and rows[1].display)
+  )
 
   rows = type_text(picker, prompt, "w widget")
   check("w offers the five engines, Direct included", has_tag(rows, "web") and #rows == 5)
@@ -1605,6 +1680,20 @@ local function lsp_and_cmake()
   check(": puts a listed command on the command line", fed == ":Telescope ", vim.inspect(fed))
 
   vim.g.controlk_ran = nil
+  -- :checkhealth opens its report in a new tab, which must be the one shown.
+  enter_on(origin, ": checkhealth controlk", "cmd")
+  vim.wait(15000, function()
+    return vim.bo.filetype == "checkhealth"
+  end, 50)
+  check(
+    ": checkhealth shows its report",
+    vim.bo.filetype == "checkhealth" and vim.fn.tabpagenr() == vim.fn.tabpagenr("$"),
+    vim.inspect({ vim.bo.filetype, vim.fn.tabpagenr(), vim.fn.tabpagenr("$") })
+  )
+  if vim.fn.tabpagenr("$") > 1 then
+    vim.cmd.tabclose()
+  end
+
   enter_on(origin, ": let g:controlk_ran = 7", "cmd")
   check(": runs what was typed from its first row", vim.g.controlk_ran == 7, vim.g.controlk_ran)
 

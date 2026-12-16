@@ -14,8 +14,9 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   `on_input_filter_cb`, sorter pass-through, select action).
 - `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `act`, `tag_items`,
   `stream` (each source's answer as it comes).
-- `lua/controlk/cmake.lua`: CMake File API model reader, the build folder resolver
-  (`build_dir_for`), configure, CTest JSON parsing.
+- `lua/controlk/cmake.lua`: CMake File API model reader, the project of Neovim's folder
+  (`root_for`, `store_key`), the build folder resolver (`build_dir_for`), configure, CTest JSON
+  parsing.
 - `lua/controlk/cmake_store.lua`: the build folder saved per project, in
   `~/.controlk/cmake_build.json`.
 - `lua/controlk/cmdline.lua`: command-line completion (`getcompletion`) and running a command line
@@ -39,8 +40,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   Snacks adapter stays possible.
 - A source has one contract: `items(query, ctx, done)`. Items are plain tables: `text`, `detail`,
   `tag`, `path`, `lnum`, `col`, `bufnr`, `run`, `passthrough`, `hint`, `prompt`, `query`,
-  `complete`, `pinned`, `value`; controlk sets `source` (the source id). A source must not assume
-  a UI.
+  `complete`, `pinned`, `value`, `preview` (lines for the preview window, for a row with no
+  path); controlk sets `source` (the source id). A source must not assume a UI.
 - Source fields besides `items`: `prefix`, `title`, `tag`, `on_select(value, item)` (after Enter
   acted), `help` (the tag Enter opens on a hint), `prefetch(ctx)` (a default source starts its slow
   work when the locator opens: `files`, `filesystem`).
@@ -50,8 +51,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
   row's value (`value` or `text`). `preview.lua` keeps the saved value; `item.source` finds it.
 - `query` and `complete` are the text after the prefix: Enter on a row with `query` (a folder in
   `f`) and Tab on a row with `query` or `complete` write it into the input; Tab on a row with
-  `prompt` writes that, except a `?` row with a prefix typed, where its `complete` goes after the
-  prefix. Tab does nothing on any other row.
+  `prompt` writes that (a prefix row only once something is typed). Tab does nothing on any other
+  row.
 - `prompt` means picking the item replaces the input with that text instead of acting (the `?`
   list, prefix suggestions). `pinned = true` means the item ranks before every unpinned item, in
   its own order (prefix suggestions).
@@ -79,7 +80,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 356/356; LSP+CMake 155/155;
+Both must pass before a commit. The last recorded results: unit 372/372; LSP+CMake 164/164;
 config 68/68; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.

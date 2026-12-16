@@ -56,6 +56,21 @@ describe("cmdline.run", function()
     vim.notify = notify
   end)
 
+  -- As typed on the command line: :checkhealth, :tabnew or :help leave the cursor where they
+  -- put it, not back where it was (:checkhealth's report was left hidden in another tab).
+  it("leaves focus where the command puts it, run from the given window", function()
+    local origin = vim.api.nvim_get_current_win()
+    vim.cmd.split()
+    local other = vim.api.nvim_get_current_win()
+    cmdline.run("tabnew", origin)
+    assert.are.equal(2, vim.fn.tabpagenr("$"))
+    assert.are.equal(2, vim.fn.tabpagenr())
+    vim.cmd.tabclose()
+    cmdline.run("let g:controlk_ran_in = win_getid()", origin)
+    assert.are.equal(origin, vim.g.controlk_ran_in)
+    vim.api.nvim_win_close(other, true)
+  end)
+
   it("notifies the output", function()
     cmdline.run("echo 1 + 1")
     assert.are.same({ { msg = "2", level = vim.log.levels.INFO } }, notified)

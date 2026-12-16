@@ -132,7 +132,7 @@ local function path_rows(lines, dir, why, tag)
   local items = why and { util.hint(why, tag) } or {}
   for _, rel in ipairs(lines) do
     local path = vim.fs.normalize(util.is_absolute(rel) and rel or (dir .. "/" .. rel))
-    table.insert(items, { text = rel, path = path, value = path })
+    table.insert(items, { text = rel, complete = rel, path = path, value = path })
   end
   return items
 end
@@ -208,7 +208,7 @@ function M.oldfiles(opts)
           local under = path:sub(1, #root) == root
           if vim.fn.filereadable(path) == 1 and (under or not opts.cwd_only) then
             local text = under and path:sub(#root + 1) or vim.fn.fnamemodify(path, ":~")
-            table.insert(items, { text = text, path = path, value = path })
+            table.insert(items, { text = text, complete = text, path = path, value = path })
           end
         end
         finish(items)
@@ -338,7 +338,7 @@ function M.colorscheme(opts)
     items = function(_, ctx, done)
       list(ctx, function(finish)
         local items = completion_rows("color", tag, function(name)
-          return { text = name, value = { name = name } }
+          return { text = name, complete = name, value = { name = name } }
         end)
         -- Once, with the list: `shipped` looks in the runtime path for every name.
         if opts.ignore_builtins then
@@ -379,7 +379,7 @@ function M.filetypes(opts)
     items = function(_, ctx, done)
       list(ctx, function(finish)
         finish(completion_rows("filetype", tag, function(name)
-          return { text = name }
+          return { text = name, complete = name }
         end))
       end, done)
     end,
@@ -405,6 +405,7 @@ function M.highlights(opts)
         finish(completion_rows("highlight", tag, function(name)
           return {
             text = name,
+            complete = name,
             run = function()
               vim.cmd.highlight(name)
             end,
@@ -434,6 +435,7 @@ function M.keymaps(opts)
           local lhs = map.lhs
           table.insert(items, {
             text = lhs,
+            complete = lhs,
             detail = map.desc or map.rhs or "",
             value = lhs,
             -- As typed ("t"), as Telescope's keymaps picker feeds them: they run once the
@@ -479,6 +481,7 @@ function M.completion(kind, opts)
         finish(completion_rows(kind, tag, function(name)
           return {
             text = name,
+            complete = name,
             run = opts.run and function(item)
               opts.run(name, item)
             end,

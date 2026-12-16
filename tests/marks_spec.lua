@@ -54,4 +54,11 @@ describe("marks source", function()
   it("ignores spaces around the mark name", function()
     assert.is_true(by_mark(list(" Q "))["Q"].pinned)
   end)
+  it("Tab writes the mark's name", function()
+    local items = list("")
+    assert.is_true(#items > 0)
+    for _, item in ipairs(items) do
+      assert.are.equal(item.text, item.complete)
+    end
+  end)
 end)
