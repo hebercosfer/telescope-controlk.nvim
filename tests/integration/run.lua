@@ -1052,7 +1052,7 @@ local function lsp_and_cmake()
   tab_row(is_text("src/widget.h"))
   check(
     "tab on a buffer row writes its name after the prefix",
-    input_line() == picker.prompt_prefix .. "b src/widget.h",
+    on_screen(input_line()) == picker.prompt_prefix .. "b src/widget.h",
     vim.inspect(input_line())
   )
   type_text(picker, prompt, "p wid")
