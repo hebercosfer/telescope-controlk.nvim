@@ -783,21 +783,41 @@ local function build_folder_checks()
       and vim.fn.isdirectory(FIX .. "/cmake_two-build/.cmake/api/v1/reply") == 0
   )
 
-  -- Reload: runs cmake when asked, then lists again.
-  if rows then
-    enter(prompt, rows, "Reload CMake model")
-    picker, prompt, rows = reopened(prompt, 120000)
+  -- Reload: runs cmake when asked, then lists again. cmake runs in a terminal job, which the
+  -- Windows runner cannot do (see TERMINALS). Nothing below reads the reloaded model.
+  if
+    terminals_run(
+      "Reload CMake model shows cmake's log in a split",
+      "Reload CMake model configures, then lists the targets, the target text kept"
+    )
+  then
+    if rows then
+      enter(prompt, rows, "Reload CMake model")
+      -- cmake's log, in a split under the locator.
+      local function log_shown()
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          local buf = vim.api.nvim_win_get_buf(win)
+          if vim.bo[buf].buftype == "terminal" then
+            local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+            return text:find("Build files have been written", 1, true) ~= nil
+          end
+        end
+        return false
+      end
+      check("Reload CMake model shows cmake's log in a split", vim.wait(30000, log_shown, 100))
+      picker, prompt, rows = reopened(prompt, 120000)
+    end
+    configure_row = rows and row_with(rows, "Configure project")
+    check(
+      "Reload CMake model configures, then lists the targets, the target text kept",
+      rows ~= nil
+        and prompt_text(picker, prompt) == "cm app"
+        and row_with(rows, "app") ~= nil
+        and configure_row ~= nil
+        and configure_row.detail:find("cmake_two-build", 1, true) ~= nil,
+      configure_row and configure_row.detail
+    )
   end
-  configure_row = rows and row_with(rows, "Configure project")
-  check(
-    "Reload CMake model configures, then lists the targets, the target text kept",
-    rows ~= nil
-      and prompt_text(picker, prompt) == "cm app"
-      and row_with(rows, "app") ~= nil
-      and configure_row ~= nil
-      and configure_row.detail:find("cmake_two-build", 1, true) ~= nil,
-    configure_row and configure_row.detail
-  )
   if prompt then
     close(prompt)
   end

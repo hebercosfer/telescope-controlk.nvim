@@ -669,12 +669,12 @@ overwritten.
 
 The locator never runs cmake by itself:
 - a folder without a `CMakeCache.txt` gets "Configure project", which runs
-  `cmake -S <project> -B <dir> -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` in a
-  terminal;
+  `cmake -S <project> -B <dir> -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`;
 - a folder with a cache but no File API model (configured by an IDE or a
-  shell) gets "Reload CMake model", which runs cmake there, in the
-  background, and lists again. It rewrites that folder's cache, so it waits
-  for you to ask.
+  shell) gets "Reload CMake model", which runs the same command there. It
+  rewrites that folder's cache, so it waits for you to ask.
+Either way cmake's log shows in a split at the bottom, and once it succeeds
+the locator opens again on the same prefix.
 
 A folder found by itself may not be the one you want: "Choose another build
 folder…", in `cm`'s list and next to the two rows above, asks again. The

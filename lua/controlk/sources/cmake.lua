@@ -118,17 +118,30 @@ local function choose(ctx, id, root)
   end)
 end
 
--- The configure command, in a terminal. The File API query goes first, so the model is there
--- once it finishes.
-local function configure_item(state)
+-- Runs cmake in a log split under the locator, which opens again once it succeeds. The File API
+-- query goes first, so the model is there when it finishes.
+local function configure(state, ctx, id, query)
+  cmake.write_query(state.build_dir)
+  util.terminal_log(cmake.configure_command(state.root, state.build_dir), state.root, function(code)
+    if code ~= 0 then
+      local where = short(state.build_dir)
+      return vim.notify(
+        ("controlk: cmake failed in %s (exit %d): see its log"):format(where, code),
+        vim.log.levels.ERROR
+      )
+    end
+    reopen(ctx, id, query)
+  end)
+end
+
+local function configure_item(state, ctx, id, query)
   return {
     text = "Configure project",
     detail = table.concat(cmake.configure_command(state.root, state.build_dir), " "),
     tag = "cmake",
     passthrough = true,
     run = function()
-      cmake.write_query(state.build_dir)
-      util.terminal(cmake.configure_command(state.root, state.build_dir), state.root)
+      configure(state, ctx, id, query)
     end,
   }
 end
@@ -143,19 +156,7 @@ local function reload_item(state, ctx, id, query)
     tag = "cmake",
     passthrough = true,
     run = function()
-      vim.notify("controlk: running cmake in " .. short(state.build_dir), vim.log.levels.INFO)
-      cmake.configure(state.root, state.build_dir, function(ok, stderr)
-        if not ok then
-          return vim.notify(
-            ("controlk: cmake failed in %s: %s"):format(
-              short(state.build_dir),
-              vim.trim(stderr or "")
-            ),
-            vim.log.levels.ERROR
-          )
-        end
-        reopen(ctx, id, query)
-      end)
+      configure(state, ctx, id, query)
     end,
   }
 end
@@ -192,7 +193,8 @@ local function error_items(state, tag, ctx, id, query)
       end,
     })
   elseif state.reload or (state.configure and state.root) then
-    local item = state.reload and reload_item(state, ctx, id, query) or configure_item(state)
+    local item = state.reload and reload_item(state, ctx, id, query)
+      or configure_item(state, ctx, id, query)
     -- Selected, as "Choose" is: the message row above it would open the help on Enter.
     item.pinned = true
     table.insert(items, item)
@@ -291,7 +293,7 @@ return {
             end,
           })
         end
-        table.insert(items, configure_item(state))
+        table.insert(items, configure_item(state, ctx, "cmake_targets", query))
         table.insert(items, change_item(state, ctx, "cmake_targets"))
         done(items)
       end)
