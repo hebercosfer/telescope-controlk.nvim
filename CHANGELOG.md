@@ -25,6 +25,8 @@ a feature or a breaking change is a minor version, a fix is a patch.
   line does (`: wri` becomes `: write `). A prefix row switches to its prefix, as Enter does, once
   something is typed. Rows with nothing to write do nothing on Tab and on Shift-Tab: the locator
   has a single selection, so Tab no longer toggles one, as Telescope's own does.
+- cmake's log, when a row runs it ("Configure project", "Reload CMake model"), shows in a split at
+  the bottom, and the locator opens again on the same prefix once it succeeds.
 - An `=` result shows in the preview window, over as many lines as it takes, and the row shows the
   expression. A source's row can give the preview its lines, in a `preview` field.
 - A CMake build folder per project, for `cm`, `cmo` and `ct`, kept in

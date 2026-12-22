@@ -117,6 +117,31 @@ function M.terminal(cmd, cwd)
   vim.cmd("startinsert")
 end
 
+--- Run `cmd` in a terminal split at the bottom, the cursor staying where it was: the log stays in
+--- view (following its end) while the locator opens again. `on_exit(code)` runs on the main loop.
+---@param cmd string[]
+---@param cwd string
+---@param on_exit fun(code: integer)
+function M.terminal_log(cmd, cwd, on_exit)
+  local back = vim.api.nvim_get_current_win()
+  vim.cmd("botright 12new")
+  local opts = {
+    cwd = cwd,
+    on_exit = function(_, code)
+      vim.schedule(function()
+        on_exit(code)
+      end)
+    end,
+  }
+  if vim.fn.has("nvim-0.11") == 1 then
+    opts.term = true
+    vim.fn.jobstart(cmd, opts)
+  else
+    vim.fn.termopen(cmd, opts)
+  end
+  vim.api.nvim_set_current_win(back)
+end
+
 --- Give every item a tag, falling back to the source's tag, and the id of its source.
 ---@param items table[]
 ---@param tag string

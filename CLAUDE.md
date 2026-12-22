@@ -12,8 +12,8 @@ The repository is github.com/hebercosfer/telescope-controlk.nvim. Open work is i
 - `lua/controlk/parse.lua`: pure prompt parser. Longest prefix wins; a space must follow it.
 - `lua/controlk/picker.lua`: the only Telescope adapter (dynamic finders, source switching in
   `on_input_filter_cb`, sorter pass-through, select action).
-- `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `act`, `tag_items`,
-  `stream` (each source's answer as it comes).
+- `lua/controlk/util.lua`: `await` (plenary oneshot), `memo`, `hint`, `terminal`, `terminal_log`,
+  `act`, `tag_items`, `stream` (each source's answer as it comes).
 - `lua/controlk/cmake.lua`: CMake File API model reader, the project of Neovim's folder
   (`root_for`, `store_key`), the build folder resolver (`build_dir_for`), configure, CTest JSON
   parsing.
@@ -80,7 +80,7 @@ Integration harness (needs clangd, cmake with Ninja, ctest; see the header of `t
     SESSION=lsp    nvim --headless -u NONE --cmd "set rtp+=$PWD,$HOME/.local/share/nvim/lazy/telescope.nvim,$HOME/.local/share/nvim/lazy/plenary.nvim" -c "luafile tests/integration/run.lua"
     SESSION=config (same command)
 
-Both must pass before a commit. The last recorded results: unit 372/372; LSP+CMake 164/164;
+Both must pass before a commit. The last recorded results: unit 373/373; LSP+CMake 165/165;
 config 68/68; 0 deprecations. `make test` and `make test-integration` run the same suites; the second also runs
 the deprecation check. Run single specs through the directory runner: `PlenaryBustedFile` ignores
 `tests/minimal_init.lua` and loads the user's own config, so the deprecation hook is missing there.

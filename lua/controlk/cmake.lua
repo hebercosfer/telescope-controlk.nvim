@@ -394,17 +394,6 @@ function M.write_query(build_dir)
   vim.fn.writefile({}, query .. "/codemodel-v2")
 end
 
---- Run the configure command after writing the File API query, then call done(ok, stderr).
-function M.configure(root, build_dir, done)
-  M.write_query(build_dir)
-  vim.system(M.configure_command(root, build_dir), { text = true }, function(res)
-    -- Runs in a fast event, but the caller reads the model with vim.fn: hop back to the main loop.
-    vim.schedule(function()
-      done(res.code == 0, res.stderr)
-    end)
-  end)
-end
-
 --- Load the CMake model for the session. Never runs cmake: a folder with a cache and no model
 --- gets `reload` (a row re-runs cmake when asked), one with no cache `configure`, and a project
 --- with no build folder `choose`.

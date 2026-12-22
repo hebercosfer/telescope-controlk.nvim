@@ -546,3 +546,30 @@ describe("util.act", function()
     assert.are.equal(2, vim.api.nvim_win_get_cursor(0)[1])
   end)
 end)
+
+describe("util.terminal_log", function()
+  -- Headless Neovim on Windows segfaults at random when a terminal job ends.
+  if vim.fn.has("win32") == 1 then
+    return
+  end
+
+  it("runs the command in a split, the cursor staying put, and reports how it ended", function()
+    local origin = vim.api.nvim_get_current_win()
+    local code
+    util.terminal_log({ "sh", "-c", "echo configured; exit 3" }, vim.fn.getcwd(), function(c)
+      code = c
+    end)
+    assert.are.equal(origin, vim.api.nvim_get_current_win())
+    local wins = vim.api.nvim_tabpage_list_wins(0)
+    assert.are.equal(2, #wins)
+    local log = wins[1] == origin and wins[2] or wins[1]
+    assert.is_true(vim.wait(5000, function()
+      return code ~= nil
+    end, 10))
+    assert.are.equal(3, code)
+    local text =
+      table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(log), 0, -1, false), "\n")
+    assert.is_truthy(text:find("configured", 1, true), text)
+    vim.api.nvim_win_close(log, true)
+  end)
+end)
